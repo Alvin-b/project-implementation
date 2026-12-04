@@ -1,0 +1,598 @@
+{
+  "generated_at": "2026-11-13T13:17:03.018Z",
+  "source": "https://kicd.ac.ke/cbc-materials/curriculum-designs/regular-curriculum-designs/",
+  "items": [
+    {
+      "grade": "Grade 1",
+      "subject": "CREATIVE ARTS ACTIVITIES",
+      "subjectKey": "arts",
+      "fileId": "1Yp7jzCNlpyqTD8OtLsIIZ8jTVKfBZZMw",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1Yp7jzCNlpyqTD8OtLsIIZ8jTVKfBZZMw",
+      "previewUrl": "https://drive.google.com/file/d/1Yp7jzCNlpyqTD8OtLsIIZ8jTVKfBZZMw/preview"
+    },
+    {
+      "grade": "Grade 1",
+      "subject": "ENGLISH",
+      "subjectKey": "eng",
+      "fileId": "1B12fQMomK9iI4U8UJWaQg7PiqPU0rVsY",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1B12fQMomK9iI4U8UJWaQg7PiqPU0rVsY",
+      "previewUrl": "https://drive.google.com/file/d/1B12fQMomK9iI4U8UJWaQg7PiqPU0rVsY/preview"
+    },
+    {
+      "grade": "Grade 1",
+      "subject": "ENVIRONMENTAL ACTIVITIES",
+      "subjectKey": "env",
+      "fileId": "1eOkIM8YZVkT5aesBfYJyOihYS1n538gt",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1eOkIM8YZVkT5aesBfYJyOihYS1n538gt",
+      "previewUrl": "https://drive.google.com/file/d/1eOkIM8YZVkT5aesBfYJyOihYS1n538gt/preview"
+    },
+    {
+      "grade": "Grade 1",
+      "subject": "INDIGENOUS",
+      "subjectKey": "indig",
+      "fileId": "183NGOjlHdxTndXMOIhxemYmu8dQVqb51",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=183NGOjlHdxTndXMOIhxemYmu8dQVqb51",
+      "previewUrl": "https://drive.google.com/file/d/183NGOjlHdxTndXMOIhxemYmu8dQVqb51/preview"
+    },
+    {
+      "grade": "Grade 1",
+      "subject": "KISWAHILI",
+      "subjectKey": "kis",
+      "fileId": "1sLOVUXpBRUc39iXNDlqM8Xwatuw3wE6a",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1sLOVUXpBRUc39iXNDlqM8Xwatuw3wE6a",
+      "previewUrl": "https://drive.google.com/file/d/1sLOVUXpBRUc39iXNDlqM8Xwatuw3wE6a/preview"
+    },
+    {
+      "grade": "Grade 2",
+      "subject": "CREATIVE ARTS ACTIVITIES",
+      "subjectKey": "arts",
+      "fileId": "1cmh4jNVcDT2cFH5l3OPs30HW6xg5wM2g",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1cmh4jNVcDT2cFH5l3OPs30HW6xg5wM2g",
+      "previewUrl": "https://drive.google.com/file/d/1cmh4jNVcDT2cFH5l3OPs30HW6xg5wM2g/preview"
+    },
+    {
+      "grade": "Grade 2",
+      "subject": "ENGLISH",
+      "subjectKey": "eng",
+      "fileId": "1c22QJg-yxmLc5SsjYap5XX4C0Dje8hCW",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1c22QJg-yxmLc5SsjYap5XX4C0Dje8hCW",
+      "previewUrl": "https://drive.google.com/file/d/1c22QJg-yxmLc5SsjYap5XX4C0Dje8hCW/preview"
+    },
+    {
+      "grade": "Grade 2",
+      "subject": "ENVIRONMENTAL ACTIVITIES",
+      "subjectKey": "env",
+      "fileId": "14gW7qHjLSfcdMmDMcToU6NyA3E6Lgt5Z",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=14gW7qHjLSfcdMmDMcToU6NyA3E6Lgt5Z",
+      "previewUrl": "https://drive.google.com/file/d/14gW7qHjLSfcdMmDMcToU6NyA3E6Lgt5Z/preview"
+    },
+    {
+      "grade": "Grade 2",
+      "subject": "INDIGENOUS",
+      "subjectKey": "indig",
+      "fileId": "1zz1_iI1OvDzbGcD5YmtApz-ZL1S6Iuha",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1zz1_iI1OvDzbGcD5YmtApz-ZL1S6Iuha",
+      "previewUrl": "https://drive.google.com/file/d/1zz1_iI1OvDzbGcD5YmtApz-ZL1S6Iuha/preview"
+    },
+    {
+      "grade": "Grade 2",
+      "subject": "KISWAHILI",
+      "subjectKey": "kis",
+      "fileId": "1NG_YFZRdXqoIJraKbU6L0NIJr_4PC1np",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1NG_YFZRdXqoIJraKbU6L0NIJr_4PC1np",
+      "previewUrl": "https://drive.google.com/file/d/1NG_YFZRdXqoIJraKbU6L0NIJr_4PC1np/preview"
+    },
+    {
+      "grade": "Grade 3",
+      "subject": "CREATIVE ARTS ACTIVITIES",
+      "subjectKey": "arts",
+      "fileId": "17m3CRnjN9ZpeIgi7CxeyYb8k7FckZPaa",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=17m3CRnjN9ZpeIgi7CxeyYb8k7FckZPaa",
+      "previewUrl": "https://drive.google.com/file/d/17m3CRnjN9ZpeIgi7CxeyYb8k7FckZPaa/preview"
+    },
+    {
+      "grade": "Grade 3",
+      "subject": "ENGLISH",
+      "subjectKey": "eng",
+      "fileId": "1fFw7u9kOVORimAED8cZUdX2CUd2w4-UE",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1fFw7u9kOVORimAED8cZUdX2CUd2w4-UE",
+      "previewUrl": "https://drive.google.com/file/d/1fFw7u9kOVORimAED8cZUdX2CUd2w4-UE/preview"
+    },
+    {
+      "grade": "Grade 3",
+      "subject": "ENVIRONMENTAL ACTIVITIES",
+      "subjectKey": "env",
+      "fileId": "1-6a2RI1sOxYnlHVyiQtNNKXXOzXYOz98",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1-6a2RI1sOxYnlHVyiQtNNKXXOzXYOz98",
+      "previewUrl": "https://drive.google.com/file/d/1-6a2RI1sOxYnlHVyiQtNNKXXOzXYOz98/preview"
+    },
+    {
+      "grade": "Grade 3",
+      "subject": "INDIGENOUS",
+      "subjectKey": "indig",
+      "fileId": "1hZvEYRevCQaRFBrunmf0LVPM6X2MVNPp",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1hZvEYRevCQaRFBrunmf0LVPM6X2MVNPp",
+      "previewUrl": "https://drive.google.com/file/d/1hZvEYRevCQaRFBrunmf0LVPM6X2MVNPp/preview"
+    },
+    {
+      "grade": "Grade 3",
+      "subject": "KISWAHILI",
+      "subjectKey": "kis",
+      "fileId": "10HhVPtqln8cyTgGIJxWblMX7Ec5KXsFc",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=10HhVPtqln8cyTgGIJxWblMX7Ec5KXsFc",
+      "previewUrl": "https://drive.google.com/file/d/10HhVPtqln8cyTgGIJxWblMX7Ec5KXsFc/preview"
+    },
+    {
+      "grade": "Grade 4",
+      "subject": "AGRICULTURE AND NUTRITION",
+      "subjectKey": "agri",
+      "fileId": "1SkI3Vn88LxDdsXgwI3n7_LWhTdWEMQEO",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1SkI3Vn88LxDdsXgwI3n7_LWhTdWEMQEO",
+      "previewUrl": "https://drive.google.com/file/d/1SkI3Vn88LxDdsXgwI3n7_LWhTdWEMQEO/preview"
+    },
+    {
+      "grade": "Grade 4",
+      "subject": "CREATIVE ARTS",
+      "subjectKey": "arts",
+      "fileId": "1fCeZA2MZc7zCpCeWdCIov-1AdIaGjKfh",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1fCeZA2MZc7zCpCeWdCIov-1AdIaGjKfh",
+      "previewUrl": "https://drive.google.com/file/d/1fCeZA2MZc7zCpCeWdCIov-1AdIaGjKfh/preview"
+    },
+    {
+      "grade": "Grade 5",
+      "subject": "AGRICULTURE AND NUTRITION",
+      "subjectKey": "agri",
+      "fileId": "1yqpLV5wRzCct_LVuMrOC6TfSS_2q5iBl",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1yqpLV5wRzCct_LVuMrOC6TfSS_2q5iBl",
+      "previewUrl": "https://drive.google.com/file/d/1yqpLV5wRzCct_LVuMrOC6TfSS_2q5iBl/preview"
+    },
+    {
+      "grade": "Grade 5",
+      "subject": "Chinese",
+      "subjectKey": "chinese",
+      "fileId": "1XO2VxuAFmzXNaG3-NZIJJQbelo7_KKF3",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1XO2VxuAFmzXNaG3-NZIJJQbelo7_KKF3",
+      "previewUrl": "https://drive.google.com/file/d/1XO2VxuAFmzXNaG3-NZIJJQbelo7_KKF3/preview"
+    },
+    {
+      "grade": "Grade 5",
+      "subject": "CRE",
+      "subjectKey": "rel",
+      "fileId": "1b6LJcWC9yXJk3lGN98RFW6v6h-Jkh-p5",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1b6LJcWC9yXJk3lGN98RFW6v6h-Jkh-p5",
+      "previewUrl": "https://drive.google.com/file/d/1b6LJcWC9yXJk3lGN98RFW6v6h-Jkh-p5/preview"
+    },
+    {
+      "grade": "Grade 5",
+      "subject": "CREATIVE ARTS",
+      "subjectKey": "arts",
+      "fileId": "1xN-sdnW9k9spcrZRET55CevLx2aocKyc",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1xN-sdnW9k9spcrZRET55CevLx2aocKyc",
+      "previewUrl": "https://drive.google.com/file/d/1xN-sdnW9k9spcrZRET55CevLx2aocKyc/preview"
+    },
+    {
+      "grade": "Grade 5",
+      "subject": "English",
+      "subjectKey": "eng",
+      "fileId": "1vhh1yT_5ymWwZX7maNc_Cnbpa3vlyNVG",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1vhh1yT_5ymWwZX7maNc_Cnbpa3vlyNVG",
+      "previewUrl": "https://drive.google.com/file/d/1vhh1yT_5ymWwZX7maNc_Cnbpa3vlyNVG/preview"
+    },
+    {
+      "grade": "Grade 5",
+      "subject": "German",
+      "subjectKey": "german",
+      "fileId": "1YoyAQSN8Bq0VPkMNc56r9r9FXm4jA-eo",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1YoyAQSN8Bq0VPkMNc56r9r9FXm4jA-eo",
+      "previewUrl": "https://drive.google.com/file/d/1YoyAQSN8Bq0VPkMNc56r9r9FXm4jA-eo/preview"
+    },
+    {
+      "grade": "Grade 5",
+      "subject": "Kiswahili",
+      "subjectKey": "kis",
+      "fileId": "1gQwyuB66udiUXt3Czgx-hf-ns9S0x_cC",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1gQwyuB66udiUXt3Czgx-hf-ns9S0x_cC",
+      "previewUrl": "https://drive.google.com/file/d/1gQwyuB66udiUXt3Czgx-hf-ns9S0x_cC/preview"
+    },
+    {
+      "grade": "Grade 5",
+      "subject": "Music",
+      "subjectKey": "music",
+      "fileId": "1OSzsPSFrmejm2nkOBtjOYCypJnFYLYkm",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1OSzsPSFrmejm2nkOBtjOYCypJnFYLYkm",
+      "previewUrl": "https://drive.google.com/file/d/1OSzsPSFrmejm2nkOBtjOYCypJnFYLYkm/preview"
+    },
+    {
+      "grade": "Grade 5",
+      "subject": "Social Studies",
+      "subjectKey": "sost",
+      "fileId": "1UPWCdvJh9v60BpI7f23MLk64Tp1-a2mB",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1UPWCdvJh9v60BpI7f23MLk64Tp1-a2mB",
+      "previewUrl": "https://drive.google.com/file/d/1UPWCdvJh9v60BpI7f23MLk64Tp1-a2mB/preview"
+    },
+    {
+      "grade": "Grade 6",
+      "subject": "AGRICULTURE AND NUTRITION",
+      "subjectKey": "agri",
+      "fileId": "1ny7Y-YjGl6BtJRuCXwZpGSPlkfgDZEvY",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1ny7Y-YjGl6BtJRuCXwZpGSPlkfgDZEvY",
+      "previewUrl": "https://drive.google.com/file/d/1ny7Y-YjGl6BtJRuCXwZpGSPlkfgDZEvY/preview"
+    },
+    {
+      "grade": "Grade 6",
+      "subject": "CREATIVE ARTS",
+      "subjectKey": "arts",
+      "fileId": "1SyCGR53CMAL7GazGk68eNhMbM74h3RM0",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1SyCGR53CMAL7GazGk68eNhMbM74h3RM0",
+      "previewUrl": "https://drive.google.com/file/d/1SyCGR53CMAL7GazGk68eNhMbM74h3RM0/preview"
+    },
+    {
+      "grade": "Grade 6",
+      "subject": "Indigenous Languages",
+      "subjectKey": "indig",
+      "fileId": "16qJdkeRwabTGqGtezWiAFbxFTHR3FMzk",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=16qJdkeRwabTGqGtezWiAFbxFTHR3FMzk",
+      "previewUrl": "https://drive.google.com/file/d/16qJdkeRwabTGqGtezWiAFbxFTHR3FMzk/preview"
+    },
+    {
+      "grade": "Grade 6",
+      "subject": "Kiswahili",
+      "subjectKey": "kis",
+      "fileId": "1TXz7_2knvLoBGMh6uzGeVHapZt-3Fk6d",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1TXz7_2knvLoBGMh6uzGeVHapZt-3Fk6d",
+      "previewUrl": "https://drive.google.com/file/d/1TXz7_2knvLoBGMh6uzGeVHapZt-3Fk6d/preview"
+    },
+    {
+      "grade": "Grade 6",
+      "subject": "Mathematics",
+      "subjectKey": "math",
+      "fileId": "1Kgv0rJAbsnV8nDldcseo-i97dsjB1hFj",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1Kgv0rJAbsnV8nDldcseo-i97dsjB1hFj",
+      "previewUrl": "https://drive.google.com/file/d/1Kgv0rJAbsnV8nDldcseo-i97dsjB1hFj/preview"
+    },
+    {
+      "grade": "Grade 6",
+      "subject": "Social Studies",
+      "subjectKey": "sost",
+      "fileId": "1fhCE2B6yX9HHl1LjliLp3KFk14fzB2HL",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1fhCE2B6yX9HHl1LjliLp3KFk14fzB2HL",
+      "previewUrl": "https://drive.google.com/file/d/1fhCE2B6yX9HHl1LjliLp3KFk14fzB2HL/preview"
+    },
+    {
+      "grade": "Grade 7",
+      "subject": "AGRICULTURE AND NUTRITION",
+      "subjectKey": "agri",
+      "fileId": "1P9taVET7hjUMsO2mNanqc2pvMgJ4skak",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1P9taVET7hjUMsO2mNanqc2pvMgJ4skak",
+      "previewUrl": "https://drive.google.com/file/d/1P9taVET7hjUMsO2mNanqc2pvMgJ4skak/preview"
+    },
+    {
+      "grade": "Grade 7",
+      "subject": "ARABIC",
+      "subjectKey": "arabic",
+      "fileId": "1GKEQbTpRSah4IPkVsZSdYkjVb_BKJ0US",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1GKEQbTpRSah4IPkVsZSdYkjVb_BKJ0US",
+      "previewUrl": "https://drive.google.com/file/d/1GKEQbTpRSah4IPkVsZSdYkjVb_BKJ0US/preview"
+    },
+    {
+      "grade": "Grade 7",
+      "subject": "C R E",
+      "subjectKey": "rel",
+      "fileId": "1xd2R1t9nexvtRBaguMyRIhyp2X6BLdAt",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1xd2R1t9nexvtRBaguMyRIhyp2X6BLdAt",
+      "previewUrl": "https://drive.google.com/file/d/1xd2R1t9nexvtRBaguMyRIhyp2X6BLdAt/preview"
+    },
+    {
+      "grade": "Grade 7",
+      "subject": "CREATIVE ARTS AND SPORTS",
+      "subjectKey": "arts",
+      "fileId": "1BKoiHBUahOPaEuNbSCkWhmeSyoxkB3Rq",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1BKoiHBUahOPaEuNbSCkWhmeSyoxkB3Rq",
+      "previewUrl": "https://drive.google.com/file/d/1BKoiHBUahOPaEuNbSCkWhmeSyoxkB3Rq/preview"
+    },
+    {
+      "grade": "Grade 7",
+      "subject": "ENGLISH",
+      "subjectKey": "eng",
+      "fileId": "1Zo3jtmN7tj-f2YGGbTaKNRF7wjO7759x",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1Zo3jtmN7tj-f2YGGbTaKNRF7wjO7759x",
+      "previewUrl": "https://drive.google.com/file/d/1Zo3jtmN7tj-f2YGGbTaKNRF7wjO7759x/preview"
+    },
+    {
+      "grade": "Grade 7",
+      "subject": "FRENCH",
+      "subjectKey": "french",
+      "fileId": "1tUTgwoHoDOLBF06FMmRrCC7t0u0vqMeX",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1tUTgwoHoDOLBF06FMmRrCC7t0u0vqMeX",
+      "previewUrl": "https://drive.google.com/file/d/1tUTgwoHoDOLBF06FMmRrCC7t0u0vqMeX/preview"
+    },
+    {
+      "grade": "Grade 7",
+      "subject": "GERMAN",
+      "subjectKey": "german",
+      "fileId": "1t5OW1WvQiS5bknNg-kqsmqTAJ1x9Hyq7",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1t5OW1WvQiS5bknNg-kqsmqTAJ1x9Hyq7",
+      "previewUrl": "https://drive.google.com/file/d/1t5OW1WvQiS5bknNg-kqsmqTAJ1x9Hyq7/preview"
+    },
+    {
+      "grade": "Grade 7",
+      "subject": "INDIGENOUS LANGUAGES",
+      "subjectKey": "indig",
+      "fileId": "1zF_-TBvMRrcxeWSoVlXlPWpRlekpQfIN",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1zF_-TBvMRrcxeWSoVlXlPWpRlekpQfIN",
+      "previewUrl": "https://drive.google.com/file/d/1zF_-TBvMRrcxeWSoVlXlPWpRlekpQfIN/preview"
+    },
+    {
+      "grade": "Grade 7",
+      "subject": "INTEGRATED SCIENCE",
+      "subjectKey": "isci",
+      "fileId": "1y3qwvAGwi2QrDlSHvZzgp2jxO-EAsNn5",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1y3qwvAGwi2QrDlSHvZzgp2jxO-EAsNn5",
+      "previewUrl": "https://drive.google.com/file/d/1y3qwvAGwi2QrDlSHvZzgp2jxO-EAsNn5/preview"
+    },
+    {
+      "grade": "Grade 7",
+      "subject": "KISWAHILI",
+      "subjectKey": "kis",
+      "fileId": "1_Rx9mrM_xUukX3YgBkRhCmUA4Lk0oqIW",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1_Rx9mrM_xUukX3YgBkRhCmUA4Lk0oqIW",
+      "previewUrl": "https://drive.google.com/file/d/1_Rx9mrM_xUukX3YgBkRhCmUA4Lk0oqIW/preview"
+    },
+    {
+      "grade": "Grade 7",
+      "subject": "MANDARIN",
+      "subjectKey": "chinese",
+      "fileId": "1zwMWcrheseveOXSx0-Kxon4U-HniCf_F",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1zwMWcrheseveOXSx0-Kxon4U-HniCf_F",
+      "previewUrl": "https://drive.google.com/file/d/1zwMWcrheseveOXSx0-Kxon4U-HniCf_F/preview"
+    },
+    {
+      "grade": "Grade 7",
+      "subject": "MATHEMATICS",
+      "subjectKey": "math",
+      "fileId": "1MXVWXM3YURDm_NZ6RSaRNOlobDI4sh4p",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1MXVWXM3YURDm_NZ6RSaRNOlobDI4sh4p",
+      "previewUrl": "https://drive.google.com/file/d/1MXVWXM3YURDm_NZ6RSaRNOlobDI4sh4p/preview"
+    },
+    {
+      "grade": "Grade 7",
+      "subject": "PRE TECHNICAL STUDIES",
+      "subjectKey": "ptech",
+      "fileId": "1YDD-kMtJcVK-gT02TVyQt9VaFvJ8md_i",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1YDD-kMtJcVK-gT02TVyQt9VaFvJ8md_i",
+      "previewUrl": "https://drive.google.com/file/d/1YDD-kMtJcVK-gT02TVyQt9VaFvJ8md_i/preview"
+    },
+    {
+      "grade": "Grade 7",
+      "subject": "SOCIAL STUDIES",
+      "subjectKey": "sost",
+      "fileId": "1NioJb7eHxCzlSbSIyRKx_ottMkMhAxdN",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1NioJb7eHxCzlSbSIyRKx_ottMkMhAxdN",
+      "previewUrl": "https://drive.google.com/file/d/1NioJb7eHxCzlSbSIyRKx_ottMkMhAxdN/preview"
+    },
+    {
+      "grade": "Grade 8",
+      "subject": "AGRICULTURE AND NUTRITION",
+      "subjectKey": "agri",
+      "fileId": "1AiLO_gI4asvt-II8eUuouVoI622xMpZQ",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1AiLO_gI4asvt-II8eUuouVoI622xMpZQ",
+      "previewUrl": "https://drive.google.com/file/d/1AiLO_gI4asvt-II8eUuouVoI622xMpZQ/preview"
+    },
+    {
+      "grade": "Grade 8",
+      "subject": "ARABIC",
+      "subjectKey": "arabic",
+      "fileId": "19jil1LePXlNQE_hQSjuMdFDdScvOgObc",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=19jil1LePXlNQE_hQSjuMdFDdScvOgObc",
+      "previewUrl": "https://drive.google.com/file/d/19jil1LePXlNQE_hQSjuMdFDdScvOgObc/preview"
+    },
+    {
+      "grade": "Grade 8",
+      "subject": "C R E",
+      "subjectKey": "rel",
+      "fileId": "15mV4QowsSLvTlX8NxJkfay_frBm5bigK",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=15mV4QowsSLvTlX8NxJkfay_frBm5bigK",
+      "previewUrl": "https://drive.google.com/file/d/15mV4QowsSLvTlX8NxJkfay_frBm5bigK/preview"
+    },
+    {
+      "grade": "Grade 8",
+      "subject": "CREATIVE ARTS AND SPORTS",
+      "subjectKey": "arts",
+      "fileId": "1WCZmkjGLS2Xhc1SYoZW8tINlNzfRB_le",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1WCZmkjGLS2Xhc1SYoZW8tINlNzfRB_le",
+      "previewUrl": "https://drive.google.com/file/d/1WCZmkjGLS2Xhc1SYoZW8tINlNzfRB_le/preview"
+    },
+    {
+      "grade": "Grade 8",
+      "subject": "ENGLISH",
+      "subjectKey": "eng",
+      "fileId": "1F5ttppPHjMbuXoGjZpWj3aUJi9TbZt8y",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1F5ttppPHjMbuXoGjZpWj3aUJi9TbZt8y",
+      "previewUrl": "https://drive.google.com/file/d/1F5ttppPHjMbuXoGjZpWj3aUJi9TbZt8y/preview"
+    },
+    {
+      "grade": "Grade 8",
+      "subject": "FRENCH",
+      "subjectKey": "french",
+      "fileId": "1dOlq5YlQ-F8CV34_Y02AoOWaOXMbPkRL",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1dOlq5YlQ-F8CV34_Y02AoOWaOXMbPkRL",
+      "previewUrl": "https://drive.google.com/file/d/1dOlq5YlQ-F8CV34_Y02AoOWaOXMbPkRL/preview"
+    },
+    {
+      "grade": "Grade 8",
+      "subject": "GERMAN",
+      "subjectKey": "german",
+      "fileId": "1TILNYPfwa8XXkagYNsGaOtW_w5rM-oM6",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1TILNYPfwa8XXkagYNsGaOtW_w5rM-oM6",
+      "previewUrl": "https://drive.google.com/file/d/1TILNYPfwa8XXkagYNsGaOtW_w5rM-oM6/preview"
+    },
+    {
+      "grade": "Grade 8",
+      "subject": "INDIGENOUS LANGUAGES",
+      "subjectKey": "indig",
+      "fileId": "1SfqshjoVSAwWNtncvcojjTQgF-ibc85L",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1SfqshjoVSAwWNtncvcojjTQgF-ibc85L",
+      "previewUrl": "https://drive.google.com/file/d/1SfqshjoVSAwWNtncvcojjTQgF-ibc85L/preview"
+    },
+    {
+      "grade": "Grade 8",
+      "subject": "INTEGRATED SCIENCE",
+      "subjectKey": "isci",
+      "fileId": "1h_vcn6pEc-3k1pB64yO2ELJj1kGSmTxe",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1h_vcn6pEc-3k1pB64yO2ELJj1kGSmTxe",
+      "previewUrl": "https://drive.google.com/file/d/1h_vcn6pEc-3k1pB64yO2ELJj1kGSmTxe/preview"
+    },
+    {
+      "grade": "Grade 8",
+      "subject": "KISWAHILI",
+      "subjectKey": "kis",
+      "fileId": "1XkUFA7-VkJ-I_HGChUQJPXnR6PsSd2yz",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1XkUFA7-VkJ-I_HGChUQJPXnR6PsSd2yz",
+      "previewUrl": "https://drive.google.com/file/d/1XkUFA7-VkJ-I_HGChUQJPXnR6PsSd2yz/preview"
+    },
+    {
+      "grade": "Grade 8",
+      "subject": "MANDARIN",
+      "subjectKey": "chinese",
+      "fileId": "1Gf1U8POF7YJx5EJ7KlCUnSFfA4b9kLKo",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1Gf1U8POF7YJx5EJ7KlCUnSFfA4b9kLKo",
+      "previewUrl": "https://drive.google.com/file/d/1Gf1U8POF7YJx5EJ7KlCUnSFfA4b9kLKo/preview"
+    },
+    {
+      "grade": "Grade 8",
+      "subject": "MATHEMATICS",
+      "subjectKey": "math",
+      "fileId": "1N7rEaD24iVd_1_DZ_IKSnVczRS6VJjgz",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1N7rEaD24iVd_1_DZ_IKSnVczRS6VJjgz",
+      "previewUrl": "https://drive.google.com/file/d/1N7rEaD24iVd_1_DZ_IKSnVczRS6VJjgz/preview"
+    },
+    {
+      "grade": "Grade 8",
+      "subject": "PRE TECHNICAL STUDIES",
+      "subjectKey": "ptech",
+      "fileId": "1ZUUTKHR10oZevF540ZAnvwkW_IZW3iND",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1ZUUTKHR10oZevF540ZAnvwkW_IZW3iND",
+      "previewUrl": "https://drive.google.com/file/d/1ZUUTKHR10oZevF540ZAnvwkW_IZW3iND/preview"
+    },
+    {
+      "grade": "Grade 8",
+      "subject": "SOCIAL STUDIES",
+      "subjectKey": "sost",
+      "fileId": "1lEK2oDZqDo-hThwwwenTuzNjeZRUjwnB",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1lEK2oDZqDo-hThwwwenTuzNjeZRUjwnB",
+      "previewUrl": "https://drive.google.com/file/d/1lEK2oDZqDo-hThwwwenTuzNjeZRUjwnB/preview"
+    },
+    {
+      "grade": "Grade 9",
+      "subject": "AGRICULTURE AND NUTRITION",
+      "subjectKey": "agri",
+      "fileId": "1KTwZtNhg5FTM8RxjEfy3xfnKVSpA40y_",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1KTwZtNhg5FTM8RxjEfy3xfnKVSpA40y_",
+      "previewUrl": "https://drive.google.com/file/d/1KTwZtNhg5FTM8RxjEfy3xfnKVSpA40y_/preview"
+    },
+    {
+      "grade": "Grade 9",
+      "subject": "ARABIC",
+      "subjectKey": "arabic",
+      "fileId": "16ibA4V5FLrsYFqTYnfDvtRTILpw6JCQY",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=16ibA4V5FLrsYFqTYnfDvtRTILpw6JCQY",
+      "previewUrl": "https://drive.google.com/file/d/16ibA4V5FLrsYFqTYnfDvtRTILpw6JCQY/preview"
+    },
+    {
+      "grade": "Grade 9",
+      "subject": "C R E",
+      "subjectKey": "rel",
+      "fileId": "1S_vSn5xyM7BD9jKDktVkZLQ6446yFYcj",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1S_vSn5xyM7BD9jKDktVkZLQ6446yFYcj",
+      "previewUrl": "https://drive.google.com/file/d/1S_vSn5xyM7BD9jKDktVkZLQ6446yFYcj/preview"
+    },
+    {
+      "grade": "Grade 9",
+      "subject": "CREATIVE ARTS AND SPORTS",
+      "subjectKey": "arts",
+      "fileId": "1sADJPzUvCkJpru0eR1dq2T2KgFYTqSe9",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1sADJPzUvCkJpru0eR1dq2T2KgFYTqSe9",
+      "previewUrl": "https://drive.google.com/file/d/1sADJPzUvCkJpru0eR1dq2T2KgFYTqSe9/preview"
+    },
+    {
+      "grade": "Grade 9",
+      "subject": "ENGLISH",
+      "subjectKey": "eng",
+      "fileId": "1nAU1iOGLVLwxlM1d60yVSJfh4543TCg_",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1nAU1iOGLVLwxlM1d60yVSJfh4543TCg_",
+      "previewUrl": "https://drive.google.com/file/d/1nAU1iOGLVLwxlM1d60yVSJfh4543TCg_/preview"
+    },
+    {
+      "grade": "Grade 9",
+      "subject": "FRENCH",
+      "subjectKey": "french",
+      "fileId": "1TL5RVcQSrF4WZG8K1jWp4HXqXEcs6L4m",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1TL5RVcQSrF4WZG8K1jWp4HXqXEcs6L4m",
+      "previewUrl": "https://drive.google.com/file/d/1TL5RVcQSrF4WZG8K1jWp4HXqXEcs6L4m/preview"
+    },
+    {
+      "grade": "Grade 9",
+      "subject": "GERMAN",
+      "subjectKey": "german",
+      "fileId": "1GGwdOrNu8XcjNk9iCsgT_QU0Qa8qHL4r",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1GGwdOrNu8XcjNk9iCsgT_QU0Qa8qHL4r",
+      "previewUrl": "https://drive.google.com/file/d/1GGwdOrNu8XcjNk9iCsgT_QU0Qa8qHL4r/preview"
+    },
+    {
+      "grade": "Grade 9",
+      "subject": "INDIGENOUS LANGUAGES",
+      "subjectKey": "indig",
+      "fileId": "1RhVix7urAa1YY8klqWDJT3kiy1hCamcP",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1RhVix7urAa1YY8klqWDJT3kiy1hCamcP",
+      "previewUrl": "https://drive.google.com/file/d/1RhVix7urAa1YY8klqWDJT3kiy1hCamcP/preview"
+    },
+    {
+      "grade": "Grade 9",
+      "subject": "INTEGRATED SCIENCE",
+      "subjectKey": "isci",
+      "fileId": "12UPgzeGPVQ45Ij3V61fgNCfJVnA8K9j0",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=12UPgzeGPVQ45Ij3V61fgNCfJVnA8K9j0",
+      "previewUrl": "https://drive.google.com/file/d/12UPgzeGPVQ45Ij3V61fgNCfJVnA8K9j0/preview"
+    },
+    {
+      "grade": "Grade 9",
+      "subject": "KISWAHILI",
+      "subjectKey": "kis",
+      "fileId": "1sBBTolJVQU-qJVkVzkecWLv6RZSuXOV5",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1sBBTolJVQU-qJVkVzkecWLv6RZSuXOV5",
+      "previewUrl": "https://drive.google.com/file/d/1sBBTolJVQU-qJVkVzkecWLv6RZSuXOV5/preview"
+    },
+    {
+      "grade": "Grade 9",
+      "subject": "MANDARIN",
+      "subjectKey": "chinese",
+      "fileId": "1aXt8Af6c1j9gXepfDMIg9O7_DkJHfiru",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1aXt8Af6c1j9gXepfDMIg9O7_DkJHfiru",
+      "previewUrl": "https://drive.google.com/file/d/1aXt8Af6c1j9gXepfDMIg9O7_DkJHfiru/preview"
+    },
+    {
+      "grade": "Grade 9",
+      "subject": "MATHEMATICS",
+      "subjectKey": "math",
+      "fileId": "10CUXDGww85P4ZO9g8KHv_K2EfxTHNfMw",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=10CUXDGww85P4ZO9g8KHv_K2EfxTHNfMw",
+      "previewUrl": "https://drive.google.com/file/d/10CUXDGww85P4ZO9g8KHv_K2EfxTHNfMw/preview"
+    },
+    {
+      "grade": "Grade 9",
+      "subject": "PRE TECHNICAL STUDIES",
+      "subjectKey": "ptech",
+      "fileId": "11FXtGZmpIKVTGymIEbbcD3QXRRreKI-4",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=11FXtGZmpIKVTGymIEbbcD3QXRRreKI-4",
+      "previewUrl": "https://drive.google.com/file/d/11FXtGZmpIKVTGymIEbbcD3QXRRreKI-4/preview"
+    },
+    {
+      "grade": "Grade 9",
+      "subject": "SOCIAL STUDIES",
+      "subjectKey": "sost",
+      "fileId": "1NzDjKqfnSWE-Qt5gorTkN4UFdom1fx3n",
+      "downloadUrl": "https://drive.google.com/uc?export=download&id=1NzDjKqfnSWE-Qt5gorTkN4UFdom1fx3n",
+      "previewUrl": "https://drive.google.com/file/d/1NzDjKqfnSWE-Qt5gorTkN4UFdom1fx3n/preview"
+    }
+  ]
+}

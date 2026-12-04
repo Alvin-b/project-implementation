@@ -1,0 +1,8 @@
+[
+ {"capability":"code","source":"React SPA + Cloudflare Worker","outcome":"ported: screens in src/elimu, API in src/lib/elimu/worker.server.js behind /api/$","status":"verified","next_action":""},
+ {"capability":"schema","source":"D1 schema","outcome":"recreated in Lovable Cloud","status":"verified","next_action":""},
+ {"capability":"records","source":"db/elimutrack-d1.sql.gz","outcome":"KICD curriculum items, subjects, grades, sources and rubric library imported; test school fixtures skipped","status":"verified","next_action":"Ask user for real school exports if they had a live school"},
+ {"capability":"auth","source":"app-owned admin email/password + teacher username/password (PBKDF2, cookie sessions)","outcome":"kept app-owned auth stored in Cloud (teachers have school-issued usernames, no email)","status":"verified","next_action":"Old accounts not carried over; users re-register / admins recreate teachers"},
+ {"capability":"whatsapp","source":"Evolution API","outcome":"preserved","status":"pending","next_action":"Add EVOLUTION_BASE_URL, EVOLUTION_API_KEY, EVOLUTION_INSTANCE secrets"},
+ {"capability":"static curriculum JSON","source":"public/*.json","outcome":"copied to public/","status":"verified","next_action":""}
+]

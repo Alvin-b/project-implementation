@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## ElimuTrack (migrated from a Cloudflare Worker + D1 app)
+- All `/api/*` calls go to `src/routes/api/$.ts`, which runs the ported worker `src/lib/elimu/worker.server.js` (kept `@ts-nocheck` JS to stay close to the original). Why: faithful port of ~4k lines of API logic.
+- `env.DB` is a D1-compatible shim (`src/lib/elimu/d1.server.ts`) that translates SQLite SQL (`sql-translate.ts`) and runs it via the service-role-only `public.elimu_exec` function. Why: keeps original queries; tables are RLS-locked with no client access.
+- Auth stays app-owned (admin email/password, teacher school-issued usernames, hashed cookie sessions in Cloud tables). Why: teachers have no email addresses. Cookies are `SameSite=None; Secure; Partitioned` so the preview iframe keeps the session.
+- Schema changes go in migrations; the worker's runtime CREATE/ALTER statements are no-ops in the shim.
+- Screens live in `src/elimu` (`@ts-nocheck`, original slate/indigo look); each nav section is a real URL via `src/routes/$section.tsx` (ssr: false).
