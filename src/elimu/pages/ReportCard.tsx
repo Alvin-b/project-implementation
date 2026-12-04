@@ -19,11 +19,22 @@ interface MarkRow {
   points: number;
 }
 
+interface CbcEvidence {
+  id: string;
+  learnerId: string;
+  data: Record<string, string>;
+  day?: string;
+  term?: string;
+  author?: string;
+}
+
 const bandClass = (score: number) =>
   score >= 80 ? 'text-emerald-400' : score >= 60 ? 'text-indigo-300' : score >= 40 ? 'text-amber-400' : 'text-rose-400';
 
 export default function ReportCard({ ctx }: { ctx: AppCtx }) {
   const [marks, setMarks] = useState<MarkRow[]>([]);
+  const [competencies, setCompetencies] = useState<CbcEvidence[]>([]);
+  const [values, setValues] = useState<CbcEvidence[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -40,9 +51,18 @@ export default function ReportCard({ ctx }: { ctx: AppCtx }) {
     let cancelled = false;
     setLoading(true);
     setError('');
-    api
-      .get<{ marks: MarkRow[] }>(`/api/marks?learner=${encodeURIComponent(learner.id)}`)
-      .then((res) => { if (!cancelled) setMarks(res.marks); })
+    Promise.all([
+      api.get<{ marks: MarkRow[] }>(`/api/marks?learner=${encodeURIComponent(learner.id)}`),
+      api.get<{ records: CbcEvidence[] }>(`/api/cbc?module=competencies&learnerId=${encodeURIComponent(learner.id)}`),
+      api.get<{ records: CbcEvidence[] }>(`/api/cbc?module=values&learnerId=${encodeURIComponent(learner.id)}`),
+    ])
+      .then(([markRes, competencyRes, valueRes]) => {
+        if (!cancelled) {
+          setMarks(markRes.marks);
+          setCompetencies(competencyRes.records);
+          setValues(valueRes.records);
+        }
+      })
       .catch((err) => { if (!cancelled) setError(err instanceof ApiError ? err.message : 'Failed to load marks'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -187,6 +207,49 @@ export default function ReportCard({ ctx }: { ctx: AppCtx }) {
               </tfoot>
             </table>
           )}
+        </div>
+
+        <div className="grid md:grid-cols-2 gap-4">
+          <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">Core competency evidence</h3>
+            {competencies.length ? (
+              <div className="space-y-3">
+                {competencies.slice(0, 8).map((item) => (
+                  <div key={item.id} className="border-b border-slate-800 last:border-0 pb-3 last:pb-0">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold text-white">{item.data.competency || 'Core competency'}</p>
+                        <p className="text-[10px] text-slate-500">{item.data.subject || item.data.strand || 'Learning evidence'}</p>
+                      </div>
+                      <Badge>{item.data.level || '—'}</Badge>
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-1">{item.data.evidence || 'No observation recorded.'}</p>
+                    {item.data.nextStep && <p className="text-[10px] text-indigo-300 mt-1">Next: {item.data.nextStep}</p>}
+                  </div>
+                ))}
+              </div>
+            ) : <p className="text-[11px] text-slate-500">No competency evidence recorded yet.</p>}
+          </div>
+          <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">Values &amp; character evidence</h3>
+            {values.length ? (
+              <div className="space-y-3">
+                {values.slice(0, 8).map((item) => (
+                  <div key={item.id} className="border-b border-slate-800 last:border-0 pb-3 last:pb-0">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold text-white">{item.data.value || 'National value'}</p>
+                        <p className="text-[10px] text-slate-500">{item.data.context || 'School activity'}</p>
+                      </div>
+                      <Badge>{item.data.level || '—'}</Badge>
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-1">{item.data.evidence || 'No observation recorded.'}</p>
+                    {item.data.nextStep && <p className="text-[10px] text-indigo-300 mt-1">Next: {item.data.nextStep}</p>}
+                  </div>
+                ))}
+              </div>
+            ) : <p className="text-[11px] text-slate-500">No values observations recorded yet.</p>}
+          </div>
         </div>
 
         <div className="grid md:grid-cols-2 gap-4">

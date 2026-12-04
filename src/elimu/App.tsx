@@ -34,6 +34,7 @@ import Rubrics from './pages/Rubrics';
 import KicdDesigns from './pages/KicdDesigns';
 import CurriculumResources from './pages/CurriculumResources';
 import SettingsPage from './pages/Settings';
+import CbcModule from './pages/CbcModule';
 
 /**
  * `service` — the service an admin must grant a teacher before this entry
@@ -48,6 +49,15 @@ const NAV_ITEMS = [
   { id: 'recordwork', label: 'Record of Work', icon: NotebookPen, service: 'recordwork' },
   { id: 'rubrics', label: 'Rubric Assessment', icon: ClipboardList, service: 'progress' },
   { id: 'progress', label: 'Progress Notes', icon: TrendingUp, service: 'progress' },
+  { id: 'competencies', label: 'Core Competencies', icon: ClipboardList, service: 'cbc' },
+  { id: 'values', label: 'Values & Character', icon: Award, service: 'cbc' },
+  { id: 'portfolio', label: 'Learner Portfolios', icon: BookOpen, service: 'cbc' },
+  { id: 'sba', label: 'KNEC SBA', icon: ClipboardCheck, service: 'cbc' },
+  { id: 'csl', label: 'Community Service Learning', icon: Users, service: 'cbc' },
+  { id: 'preprimary', label: 'PP1 / PP2 Checklists', icon: ClipboardList, service: 'cbc' },
+  { id: 'sne', label: 'SNE / IEPs', icon: Users, service: 'cbc' },
+  { id: 'senior', label: 'Senior Pathways', icon: GraduationCap, service: 'cbc' },
+  { id: 'clubs', label: 'Clubs, Games & PE', icon: Award, service: 'cbc' },
   { id: 'kicd', label: 'KICD Designs', icon: LibraryBig, service: 'kicd' },
   { id: 'resources', label: 'Approved Resources', icon: BookMarked, service: 'kicd' },
   { id: 'observations', label: 'Observations', icon: Eye, service: 'observations' },
@@ -226,6 +236,15 @@ export default function App({ section, onNavigate }: { section: string; onNaviga
     recordwork: <RecordOfWork ctx={ctx} />,
     rubrics: <Rubrics ctx={ctx} />,
     progress: <Progress ctx={ctx} />,
+    competencies: <CbcModule ctx={ctx} module="competencies" icon={<ClipboardList className="w-5 h-5" />} />,
+    values: <CbcModule ctx={ctx} module="values" icon={<Award className="w-5 h-5" />} />,
+    portfolio: <CbcModule ctx={ctx} module="portfolio" icon={<BookOpen className="w-5 h-5" />} />,
+    sba: <CbcModule ctx={ctx} module="sba" icon={<ClipboardCheck className="w-5 h-5" />} />,
+    csl: <CbcModule ctx={ctx} module="csl" icon={<Users className="w-5 h-5" />} />,
+    preprimary: <CbcModule ctx={ctx} module="preprimary" icon={<ClipboardList className="w-5 h-5" />} />,
+    sne: <CbcModule ctx={ctx} module="sne" icon={<Users className="w-5 h-5" />} />,
+    senior: <CbcModule ctx={ctx} module="senior" icon={<GraduationCap className="w-5 h-5" />} />,
+    clubs: <CbcModule ctx={ctx} module="clubs" icon={<Award className="w-5 h-5" />} />,
     kicd: <KicdDesigns ctx={ctx} />,
     resources: <CurriculumResources ctx={ctx} />,
     observations: <Observations ctx={ctx} />,

@@ -6,6 +6,7 @@
 
 export const CBC_MODULES = {
   competencies: { service: "cbc" },
+  values: { service: "cbc", learner: true },
   portfolio: { service: "cbc", learner: true },
   sba: { service: "cbc", learner: true },
   csl: { service: "cbc" },
@@ -36,8 +37,8 @@ function canUseModule(access, mod, method) {
   if (access.role === "admin") return true;
   if (!def.service) return false;
   if (access.services.has(def.service)) return true;
-  // Report cards read competency ratings even without the CBC service.
-  return mod === "competencies" && method === "GET" && access.services.has("reportcards");
+  // Report cards read learner evidence even without the CBC service.
+  return (mod === "competencies" || mod === "values") && method === "GET" && access.services.has("reportcards");
 }
 
 async function randomToken() {
