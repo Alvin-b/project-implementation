@@ -3,7 +3,7 @@ import type React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';import { GraduationCap, Search, Filter, LayoutDashboard, ClipboardCheck, Eye,
   CalendarCheck, FileSpreadsheet, Users, Award, GraduationCap as CapIcon,
   CreditCard, MessageSquare, Sparkles, LogOut, Layers, BookOpen, KeyRound, UserCog,
-  CalendarRange, Clock, NotebookPen, TrendingUp, LibraryBig, BookMarked, Settings,
+  CalendarRange, Clock, NotebookPen, TrendingUp, Settings,
   ClipboardList,
 } from 'lucide-react';
 import { api, ApiError, planSpec } from './lib/api';
@@ -31,8 +31,6 @@ import Timetable from './pages/Timetable';
 import RecordOfWork from './pages/RecordOfWork';
 import Progress from './pages/Progress';
 import Rubrics from './pages/Rubrics';
-import KicdDesigns from './pages/KicdDesigns';
-import CurriculumResources from './pages/CurriculumResources';
 import SettingsPage from './pages/Settings';
 import CbcModule from './pages/CbcModule';
 
@@ -58,8 +56,6 @@ const NAV_ITEMS = [
   { id: 'sne', label: 'SNE / IEPs', icon: Users, service: 'cbc' },
   { id: 'senior', label: 'Senior Pathways', icon: GraduationCap, service: 'cbc' },
   { id: 'clubs', label: 'Clubs, Games & PE', icon: Award, service: 'cbc' },
-  { id: 'kicd', label: 'KICD Designs', icon: LibraryBig, service: 'kicd' },
-  { id: 'resources', label: 'Approved Resources', icon: BookMarked, service: 'kicd' },
   { id: 'observations', label: 'Observations', icon: Eye, service: 'observations' },
   { id: 'attendance', label: 'Attendance', icon: CalendarCheck, service: 'attendance' },
   { id: 'broadsheet', label: 'Broadsheet', icon: FileSpreadsheet, service: 'broadsheet' },
@@ -245,8 +241,6 @@ export default function App({ section, onNavigate }: { section: string; onNaviga
     sne: <CbcModule ctx={ctx} module="sne" icon={<Users className="w-5 h-5" />} />,
     senior: <CbcModule ctx={ctx} module="senior" icon={<GraduationCap className="w-5 h-5" />} />,
     clubs: <CbcModule ctx={ctx} module="clubs" icon={<Award className="w-5 h-5" />} />,
-    kicd: <KicdDesigns ctx={ctx} />,
-    resources: <CurriculumResources ctx={ctx} />,
     observations: <Observations ctx={ctx} />,
     attendance: <Attendance ctx={ctx} />,
     broadsheet: <Broadsheet ctx={ctx} />,
