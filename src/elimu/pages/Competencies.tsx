@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Save, Star } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import type { AppCtx } from '../lib/context';
-import { CORE_COMPETENCIES, NATIONAL_VALUES, LEVELS, LEVEL_LABELS, TERMS } from '../lib/cbc';
+import { CORE_COMPETENCIES, NATIONAL_VALUES, LEVELS, LEVEL_LABELS, TERMS, ASSESSMENT_TOOLS } from '../lib/cbc';
 import { Panel, PageHeader, selectCls, labelCls, inputCls, btnPrimary, EmptyState, ErrorNote } from '../components/ui';
 
 export default function Competencies({ ctx }: { ctx: AppCtx }) {
@@ -13,6 +13,12 @@ export default function Competencies({ ctx }: { ctx: AppCtx }) {
   const [ratings, setRatings] = useState({});
   const [values, setValues] = useState({});
   const [comment, setComment] = useState('');
+  const [activity, setActivity] = useState('');
+  const [tool, setTool] = useState(ASSESSMENT_TOOLS[0]);
+  const [evidence, setEvidence] = useState('');
+  const [feedback, setFeedback] = useState('');
+  const [reflection, setReflection] = useState('');
+  const [nextStep, setNextStep] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const learners = ctx.visibleLearners;
@@ -27,11 +33,15 @@ export default function Competencies({ ctx }: { ctx: AppCtx }) {
   const current = useMemo(() => records.find((r) => r.learnerId === learnerId && r.term === term), [records, learnerId, term]);
   useEffect(() => {
     setRatings(current?.data.ratings || {}); setValues(current?.data.values || {}); setComment(current?.data.comment || '');
+    setActivity(current?.data.activity || ''); setTool(current?.data.tool || ASSESSMENT_TOOLS[0]);
+    setEvidence(current?.data.evidence || ''); setFeedback(current?.data.feedback || '');
+    setReflection(current?.data.reflection || ''); setNextStep(current?.data.nextStep || '');
   }, [current?.id, learnerId, term]);
 
   const save = async () => {
     setSaving(true); setError('');
-    const payload = { module: 'competencies', learnerId, term, title: `Competencies ${term}`, data: { ratings, values, comment } };
+    if (!learnerId || !activity.trim() || !evidence.trim()) { setError('Learner, activity and evidence are required'); setSaving(false); return; }
+    const payload = { module: 'competencies', learnerId, term, title: `Competency evidence · ${activity.trim()}`, data: { ratings, values, comment, activity, tool, evidence, feedback, reflection, nextStep, evidenceStatus: 'draft' } };
     try {
       if (current) await api.put('/api/cbc', { ...payload, id: current.id }); else await api.post('/api/cbc', payload);
       ctx.toast('Competency ratings saved'); await load();
@@ -77,6 +87,20 @@ export default function Competencies({ ctx }: { ctx: AppCtx }) {
         <div className="space-y-6">
           <Panel title="Core competencies">{grid(CORE_COMPETENCIES, ratings, setRatings)}</Panel>
           <Panel title="National values">{grid(NATIONAL_VALUES, values, setValues)}</Panel>
+          <Panel title="Evidence record">
+            <div className="grid md:grid-cols-2 gap-3 mb-3">
+              <div><label className={labelCls} htmlFor="comp-activity">Activity / context *</label><input id="comp-activity" className={inputCls} value={activity} onChange={(e) => setActivity(e.target.value)} placeholder="e.g. Group investigation or community clean-up" /></div>
+              <div><label className={labelCls} htmlFor="comp-tool">Evidence tool *</label><select id="comp-tool" className={selectCls} value={tool} onChange={(e) => setTool(e.target.value)}>{ASSESSMENT_TOOLS.map((item) => <option key={item}>{item}</option>)}</select></div>
+            </div>
+            <label className={labelCls} htmlFor="comp-evidence">Observable evidence *</label>
+            <textarea id="comp-evidence" rows={3} className={`${inputCls} mb-3`} value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="Describe what the learner did, said, created or demonstrated." />
+            <div className="grid md:grid-cols-2 gap-3">
+              <div><label className={labelCls} htmlFor="comp-feedback">Feedback given</label><textarea id="comp-feedback" rows={2} className={inputCls} value={feedback} onChange={(e) => setFeedback(e.target.value)} /></div>
+              <div><label className={labelCls} htmlFor="comp-reflection">Learner reflection</label><textarea id="comp-reflection" rows={2} className={inputCls} value={reflection} onChange={(e) => setReflection(e.target.value)} /></div>
+            </div>
+            <label className={`${labelCls} mt-3`} htmlFor="comp-next">Next learning step / intervention</label>
+            <textarea id="comp-next" rows={2} className={inputCls} value={nextStep} onChange={(e) => setNextStep(e.target.value)} />
+          </Panel>
           <Panel title="Class teacher's comment">
             <textarea aria-label="Class teacher's comment" rows={3} className={inputCls} value={comment} onChange={(e) => setComment(e.target.value)} />
             {error && <div className="mt-3"><ErrorNote message={error} /></div>}

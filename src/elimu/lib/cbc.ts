@@ -25,6 +25,7 @@ export const NATIONAL_VALUES = [
 export const LEVELS = ['EE', 'ME', 'AE', 'BE'];
 export const LEVEL_LABELS = { EE: 'Exceeding Expectations', ME: 'Meeting Expectations', AE: 'Approaching Expectations', BE: 'Below Expectations' };
 export const TERMS = ['Term 1', 'Term 2', 'Term 3'];
+export const ASSESSMENT_TOOLS = ['Observation schedule', 'Checklist', 'Rating scale', 'Rubric', 'Project', 'Journal', 'Oral / aural task', 'Anecdotal record', 'Portfolio'];
 
 export interface FieldDef {
   key: string;            // 'title' | 'day' | 'term' | 'learner' | 'stream' | 'file' or a data.* key
@@ -55,7 +56,14 @@ export const MODULES: Record<string, ModuleDef> = {
       { key: 'title', label: 'Evidence title', type: 'text', required: true, list: true },
       { key: 'subject', label: 'Learning area', type: 'text', list: true },
       { key: 'strand', label: 'Strand / sub-strand', type: 'text', list: true },
+      { key: 'outcome', label: 'Specific learning outcome', type: 'textarea' },
+      { key: 'tool', label: 'Evidence tool', type: 'select', options: ASSESSMENT_TOOLS, list: true },
+      { key: 'competency', label: 'Competency evidenced', type: 'select', options: CORE_COMPETENCIES.map((x) => x.label), list: true },
+      { key: 'value', label: 'Value evidenced', type: 'select', options: NATIONAL_VALUES.map((x) => x.label), list: true },
       day(), { key: 'note', label: 'Teacher comment', type: 'textarea' },
+      { key: 'reflection', label: 'Learner reflection', type: 'textarea' },
+      { key: 'nextStep', label: 'Next learning step / intervention', type: 'textarea' },
+      { key: 'consent', label: 'Evidence consent', type: 'select', options: ['Not required', 'Parent/guardian consent recorded', 'Consent pending'] },
       { key: 'file', label: 'File (photo, audio, PDF — up to 5 MB)', type: 'file' }],
   },
   competencies: {
@@ -67,7 +75,10 @@ export const MODULES: Record<string, ModuleDef> = {
       { key: 'subStrand', label: 'Sub-strand / outcome', type: 'text', list: true },
       { key: 'competency', label: 'Core competency', type: 'select', options: CORE_COMPETENCIES.map((x) => x.label), required: true, list: true },
       { key: 'level', label: 'Performance level', type: 'select', options: LEVELS, required: true, list: true },
+      { key: 'tool', label: 'Evidence tool', type: 'select', options: ASSESSMENT_TOOLS, required: true, list: true },
       { key: 'evidence', label: 'Evidence observed', type: 'textarea', required: true },
+      { key: 'feedback', label: 'Feedback given', type: 'textarea' },
+      { key: 'reflection', label: 'Learner reflection', type: 'textarea' },
       { key: 'nextStep', label: 'Next learning step', type: 'textarea' },
       day(), term],
   },
@@ -78,7 +89,10 @@ export const MODULES: Record<string, ModuleDef> = {
       { key: 'value', label: 'National value', type: 'select', options: NATIONAL_VALUES.map((x) => x.label), required: true, list: true },
       { key: 'context', label: 'Context / activity', type: 'text', required: true, list: true },
       { key: 'level', label: 'Performance level', type: 'select', options: LEVELS, required: true, list: true },
+      { key: 'tool', label: 'Evidence tool', type: 'select', options: ASSESSMENT_TOOLS, required: true, list: true },
       { key: 'evidence', label: 'Evidence observed', type: 'textarea', required: true },
+      { key: 'feedback', label: 'Feedback given', type: 'textarea' },
+      { key: 'reflection', label: 'Learner reflection', type: 'textarea' },
       { key: 'nextStep', label: 'Next learning step', type: 'textarea' },
       day(), term],
   },
