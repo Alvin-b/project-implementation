@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { handleCbc, handleParentPublic } from "./cbc.server.js";
 /* Ported ElimuTrack API (originally a Cloudflare Worker over D1). env.DB is the Postgres shim in d1.server.ts. */
 // Rubric library rows were imported into the database once; the 770 KB seed is not shipped.
 var RUBRIC_SEED = [];
@@ -78,7 +79,9 @@ var SERVICES = [
   "timetable",
   "recordwork",
   "progress",
-  "kicd"
+  "kicd",
+  "cbc",
+  "welfare"
 ];
 var SERVICE_BY_PATH = {
   "/api/dashboard": "dashboard",
@@ -539,7 +542,7 @@ async function createLearner(env, access, body, spec) {
   if ((count?.n ?? 0) >= spec.maxLearners) {
     return err(403, "PLAN_LEARNER_LIMIT", `Your plan allows up to ${spec.maxLearners} learners`);
   }
-  const gradeLevel = String(body.gradeLevel || stream.split(" ").slice(0, 2).join(" "));
+  const gradeLevel = String(body.gradeLevel || (/^PP\d/.test(stream) ? stream.split(" ")[0] : stream.split(" ").slice(0, 2).join(" ")));
   const id = `lrn_${uuid()}`;
   const isBoarding = body.boarding === true || body.isBoarding === true || body.boarding === 1;
   const admissionFeePaid = body.admissionFeePaid === true || body.admissionFeePaid === 1;
@@ -3586,6 +3589,10 @@ async function handleApi(request, env, user) {
   if (path === "/api/auth/admin-login" && method === "POST") return adminLogin(env, request, body);
   if (path === "/api/auth/admin-register" && method === "POST") return adminRegister(env, request, body);
   if (path === "/api/auth/logout" && method === "POST") return staffLogout(env, request);
+  {
+    const parentRes = await handleParentPublic(path, method, body, q, env, { json2, err, sha256Hex });
+    if (parentRes) return parentRes;
+  }
   if (path === "/api/kicd/import-all" && method === "POST") {
     const secret = request.headers.get('x-kicd-import') || '';
     if (secret !== 'kicd-import-2026') return err(403, 'FORBIDDEN', 'Forbidden');
@@ -3744,6 +3751,10 @@ async function handleApi(request, env, user) {
     if (required && !access.services.has(required)) {
       return err(403, "SERVICE_DENIED", "This module is not enabled for your account");
     }
+  }
+  {
+    const cbcRes = await handleCbc(path, method, body, q, env, access, author, { json2, err, uuid, assertLearnersInScope, toCsv, sha256Hex });
+    if (cbcRes) return cbcRes;
   }
   if (path === "/api/lesson-plans") {
     if (method === "GET") {

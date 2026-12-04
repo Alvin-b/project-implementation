@@ -153,6 +153,55 @@ export type Database = {
         }
         Relationships: []
       }
+      cbc_records: {
+        Row: {
+          author: string
+          created_at: string
+          data: string
+          day: string
+          id: string
+          learner_id: string
+          module: string
+          staff_id: string
+          stream: string
+          tenant_id: string
+          term: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          author?: string
+          created_at?: string
+          data?: string
+          day?: string
+          id: string
+          learner_id?: string
+          module: string
+          staff_id?: string
+          stream?: string
+          tenant_id: string
+          term?: string
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          author?: string
+          created_at?: string
+          data?: string
+          day?: string
+          id?: string
+          learner_id?: string
+          module?: string
+          staff_id?: string
+          stream?: string
+          tenant_id?: string
+          term?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       fee_config: {
         Row: {
           admission_fee: number
@@ -703,6 +752,34 @@ export type Database = {
           learner_id?: string
           note?: string
           tenant_id?: string
+        }
+        Relationships: []
+      }
+      parent_links: {
+        Row: {
+          acknowledged_at: string
+          acknowledged_term: string
+          created_at: string
+          learner_id: string
+          tenant_id: string
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          acknowledged_at?: string
+          acknowledged_term?: string
+          created_at?: string
+          learner_id: string
+          tenant_id: string
+          token_hash: string
+        }
+        Update: {
+          acknowledged_at?: string
+          acknowledged_term?: string
+          created_at?: string
+          learner_id?: string
+          tenant_id?: string
+          token_hash?: string
         }
         Relationships: []
       }

@@ -3,14 +3,16 @@ import { createFileRoute } from "@tanstack/react-router";
 // Every /api/* call from the school app goes to the ported ElimuTrack API,
 // which checks the sign-in cookie and the school/class scope itself.
 async function handle({ request }: { request: Request }) {
-  const [{ serveApp }, { db }] = await Promise.all([
+  const [{ serveApp }, { db }, { supabaseAdmin }] = await Promise.all([
     import("@/lib/elimu/worker.server.js"),
     import("@/lib/elimu/d1.server"),
+    import("@/integrations/supabase/client.server"),
   ]);
   const url = new URL(request.url);
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host;
   const env = {
     DB: db,
+    STORAGE: supabaseAdmin.storage.from("portfolio"),
     APP_ORIGIN: [url.origin, `https://${host}`, `http://${host}`].join(","),
     EVOLUTION_BASE_URL: process.env["EVOLUTION_BASE_URL"],
     EVOLUTION_API_KEY: process.env["EVOLUTION_API_KEY"],

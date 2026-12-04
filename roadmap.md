@@ -1,0 +1,14 @@
+# Roadmap — CBC additions
+- [ ] Core competencies & values (on report card)
+- [ ] Learner portfolios (file evidence)
+- [ ] KNEC SBA (KPSEA/KJSEA) tasks + CSV export
+- [ ] Community Service Learning (JSS)
+- [ ] Pre-Primary PP1/PP2 checklists
+- [ ] Senior School pathways (Grades 10–12)
+- [ ] Special needs IEPs
+- [ ] Parent access link
+- [ ] Clubs, games & PE
+- [ ] Teacher TPAD evidence summary
+- [ ] KEMIS export + transfer letters
+- [ ] Textbooks & capitation
+- [ ] Discipline, health & school feeding
