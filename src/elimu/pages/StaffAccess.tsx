@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { useCallback, useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import { UserCog, Plus, KeyRound, ShieldCheck, ShieldOff, Pencil } from 'lucide-react';
 import { api, ApiError, SERVICES } from '../lib/api';
 import type { AppCtx } from '../lib/context';
@@ -14,7 +15,6 @@ interface Draft {
   id?: string;
   name: string;
   username: string;
-  password: string;
   classes: string[];
   services: string[];
   active: boolean;
@@ -23,7 +23,6 @@ interface Draft {
 const blankDraft = (): Draft => ({
   name: '',
   username: '',
-  password: '',
   classes: [],
   services: SERVICES.map((s) => s.id),
   active: true,
@@ -33,7 +32,6 @@ const draftOf = (member: StaffMember): Draft => ({
   id: member.id,
   name: member.name,
   username: member.username,
-  password: '',
   classes: [...member.classes],
   services: [...member.services],
   active: member.active,
@@ -74,6 +72,9 @@ export default function StaffAccess({ ctx }: { ctx: AppCtx }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [resetFor, setResetFor] = useState<StaffMember | null>(null);
   const [resetPassword, setResetPassword] = useState('');
+  const [issuedInvitation, setIssuedInvitation] = useState<{ code: string; username: string; teacherName: string; expiresAt: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [invitationQr, setInvitationQr] = useState('');
   const [saving, setSaving] = useState(false);
   // Modal-scoped errors: page-level notices render behind the modal overlay.
   const [formError, setFormError] = useState('');
@@ -94,6 +95,22 @@ export default function StaffAccess({ ctx }: { ctx: AppCtx }) {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!issuedInvitation) {
+      setInvitationQr('');
+      return () => { cancelled = true; };
+    }
+    void QRCode.toDataURL(issuedInvitation.code, {
+      errorCorrectionLevel: 'M', margin: 2, width: 320,
+    }).then((dataUrl) => {
+      if (!cancelled) setInvitationQr(dataUrl);
+    }).catch(() => {
+      if (!cancelled) setInvitationQr('');
+    });
+    return () => { cancelled = true; };
+  }, [issuedInvitation?.code]);
 
   const toggle = (list: string[], id: string) =>
     list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
@@ -121,9 +138,6 @@ export default function StaffAccess({ ctx }: { ctx: AppCtx }) {
           message: 'Username must be 3-32 characters: letters, numbers, dot, dash or underscore.',
           field: 't-username',
         };
-      }
-      if (d.password.length < 6) {
-        return { message: 'Initial password must be at least 6 characters.', field: 't-password' };
       }
     }
     if (!d.classes.length) return { message: 'Assign at least one class to this teacher.', field: 'staff-classes' };
@@ -158,14 +172,15 @@ export default function StaffAccess({ ctx }: { ctx: AppCtx }) {
         });
         ctx.toast('Teacher access updated');
       } else {
-        await api.post('/api/staff', {
+        const result = await api.post<{ invitation: { code: string; username: string; teacherName: string; expiresAt: string } }>('/api/staff/invites', {
           name: draft.name,
           username: draft.username,
-          password: draft.password,
           services: draft.services,
           classes: draft.classes,
         });
-        ctx.toast('Teacher account created');
+        setIssuedInvitation(result.invitation);
+        setCopied(false);
+        ctx.toast('Teacher invitation created');
       }
       setDraft(null);
       await load();
@@ -216,7 +231,7 @@ export default function StaffAccess({ ctx }: { ctx: AppCtx }) {
     <div className="space-y-6 animate-fadeIn">
       <PageHeader
         title="Staff & Access"
-        sub="Create teacher logins, assign classes, and choose the services each teacher can see"
+        sub="Issue teacher invitations, assign classes, and choose the services each teacher can use"
         icon={<UserCog className="w-5 h-5" />}
         actions={
           <button className={btnPrimary} onClick={openCreate}>
@@ -224,6 +239,36 @@ export default function StaffAccess({ ctx }: { ctx: AppCtx }) {
           </button>
         }
       />
+
+      <div className="bg-indigo-500/10 border border-indigo-500/30 rounded-2xl p-4 space-y-2">
+        <div className="text-xs font-bold uppercase tracking-wider text-indigo-200">Your school code</div>
+        <div className="flex flex-wrap items-center gap-3">
+          <code className="text-lg font-bold tracking-wider text-white">{ctx.session.tenant?.schoolCode || 'Not available'}</code>
+          {ctx.session.tenant?.schoolCode && <button className={btnGhost} onClick={() => void navigator.clipboard?.writeText(ctx.session.tenant.schoolCode)} type="button">Copy school code</button>}
+        </div>
+        <p className="text-xs text-slate-400">Share this code with staff. Each teacher also needs their own one-time invitation code below.</p>
+      </div>
+
+      {issuedInvitation && (
+        <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 space-y-3">
+          <div className="text-xs font-bold uppercase tracking-wider text-emerald-200">Invitation issued for {issuedInvitation.teacherName}</div>
+          <p className="text-xs text-slate-300">Share this one-time invitation with @{issuedInvitation.username}. It expires {new Date(issuedInvitation.expiresAt).toLocaleString()}.</p>
+          <div className="flex flex-wrap items-center gap-4">
+            {invitationQr ? (
+              <img src={invitationQr} alt={`Invitation QR for ${issuedInvitation.teacherName}`} className="w-44 h-44 rounded-xl bg-white p-2" />
+            ) : (
+              <div className="w-44 h-44 rounded-xl bg-slate-950 grid place-items-center text-xs text-slate-400">Preparing QR image…</div>
+            )}
+            <p className="max-w-sm text-xs text-slate-300">The QR contains only the single-use invitation token—not a website address. In ElimuTrack, the teacher can scan it or choose the saved QR image.</p>
+          </div>
+          <code className="block rounded-xl bg-slate-950 p-3 text-xs text-white break-all select-all">{issuedInvitation.code}</code>
+          <div className="flex gap-2">
+            <button className={btnGhost} type="button" onClick={() => void navigator.clipboard?.writeText(issuedInvitation.code).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy invitation code'}</button>
+            {invitationQr && <a className={btnGhost} href={invitationQr} download={`elimutrack-invite-${issuedInvitation.username}.png`}>Download QR image</a>}
+            <button className={btnGhost} type="button" onClick={() => setIssuedInvitation(null)}>Dismiss</button>
+          </div>
+        </div>
+      )}
 
       {error && <ErrorNote message={error} />}
 
@@ -323,8 +368,7 @@ export default function StaffAccess({ ctx }: { ctx: AppCtx }) {
                 The teacher's name as it appears on their dashboard and lesson plans.
               </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
+            <div>
                 <label className={labelCls} htmlFor="t-username">
                   Username <span className="text-rose-400">*</span>
                 </label>
@@ -336,20 +380,7 @@ export default function StaffAccess({ ctx }: { ctx: AppCtx }) {
                   onChange={(e) => { setDraft({ ...draft, username: e.target.value.toLowerCase() }); setFormError(''); }}
                   placeholder="e.g. j.wanjiku"
                 />
-              </div>
-              <div>
-                <label className={labelCls} htmlFor="t-password">
-                  {draft.id ? 'New password (optional)' : <>Initial password <span className="text-rose-400">*</span></>}
-                </label>
-                <input
-                  id="t-password"
-                  className={inputCls}
-                  value={draft.password}
-                  disabled={!!draft.id}
-                  onChange={(e) => { setDraft({ ...draft, password: e.target.value }); setFormError(''); }}
-                  placeholder="Min. 6 characters"
-                />
-              </div>
+                {!draft.id && <p className="text-[10px] text-slate-500 mt-1">The teacher sets their own password using the invitation code.</p>}
             </div>
             {draft.id && (
               <label className="flex items-center gap-2 text-xs text-slate-300">
@@ -388,7 +419,7 @@ export default function StaffAccess({ ctx }: { ctx: AppCtx }) {
             </div>
 
             <button className={`${btnPrimary} w-full justify-center`} onClick={() => void save()} disabled={saving}>
-              {saving ? 'Saving…' : draft.id ? 'Save access' : 'Create teacher login'}
+              {saving ? 'Saving…' : draft.id ? 'Save access' : 'Issue teacher invitation'}
             </button>
           </div>
         )}

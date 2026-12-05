@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import { handleApi } from "./worker.server.js";
@@ -21,5 +22,231 @@ describe("KICD import authorization", () => {
 
     expect(response.status).toBe(401);
     expect(prepare).not.toHaveBeenCalled();
+  });
+});
+
+const textEncoder = new TextEncoder();
+const toHex = (bytes: Uint8Array) => [...bytes].map((value) => value.toString(16).padStart(2, "0")).join("");
+const fromHex = (hex: string) => Uint8Array.from(hex.match(/.{2}/g) || [], (value) => Number.parseInt(value, 16));
+
+async function passwordHash(password: string, salt: string) {
+  const key = await crypto.subtle.importKey("raw", textEncoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: fromHex(salt), iterations: 60_000, hash: "SHA-256" },
+    key,
+    256,
+  );
+  return toHex(new Uint8Array(bits));
+}
+
+class MemoryDb {
+  tenants: any[] = [];
+  admins: any[] = [];
+  adminSessions: any[] = [];
+  staff: any[] = [];
+  classes: any[] = [];
+  services: any[] = [];
+  staffSessions: any[] = [];
+  invitations: any[] = [];
+
+  prepare(sql: string) {
+    const db = this;
+    const statement: any = {
+      sql,
+      params: [] as any[],
+      bind(...params: any[]) { this.params = params; return this; },
+      first() { return db.first(this.sql, this.params); },
+      all() { return db.all(this.sql, this.params); },
+      run() { return db.run(this.sql, this.params); },
+    };
+    return statement;
+  }
+
+  async batch(statements: any[]) {
+    const results = [];
+    for (const statement of statements) results.push(await this.run(statement.sql, statement.params));
+    return results;
+  }
+
+  async first(sql: string, params: any[]) {
+    if (sql.includes("SELECT id FROM tenants WHERE school_code = ?")) {
+      const row = this.tenants.find((tenant) => tenant.school_code === params[0]);
+      return row ? { id: row.id } : null;
+    }
+    if (sql.includes("SELECT * FROM tenants WHERE owner_sub = ?")) {
+      return this.tenants.find((tenant) => tenant.owner_sub === params[0]) || null;
+    }
+    if (sql.includes("SELECT * FROM tenants WHERE id = ?")) {
+      return this.tenants.find((tenant) => tenant.id === params[0]) || null;
+    }
+    if (sql.includes("SELECT id FROM staff WHERE tenant_id = ? AND username = ?")) {
+      const row = this.staff.find((item) => item.tenant_id === params[0] && item.username === params[1]);
+      return row ? { id: row.id } : null;
+    }
+    if (sql.includes("SELECT * FROM staff WHERE tenant_id = ? AND username = ? AND active = 1")) {
+      return this.staff.find((item) => item.tenant_id === params[0] && item.username === params[1] && item.active === 1) || null;
+    }
+    if (sql.includes("WITH claimed AS")) {
+      const [redeemedAt, tokenHash, now, id, hash, salt, sessionHash, expiresAt] = params;
+      const invite = this.invitations.find((item) => item.token_hash === tokenHash && !item.redeemed_at && !item.revoked_at && item.expires_at > now);
+      if (!invite) return null;
+      if (this.staff.some((item) => item.tenant_id === invite.tenant_id && item.username === invite.username)) {
+        throw new Error("UNIQUE violation");
+      }
+      invite.redeemed_at = redeemedAt;
+      const staff = {
+        id, tenant_id: invite.tenant_id, name: invite.name, username: invite.username,
+        password_hash: hash, salt, must_change_login: 0, active: 1,
+      };
+      this.staff.push(staff);
+      JSON.parse(invite.classes_json).forEach((stream: string) => this.classes.push({ staff_id: id, tenant_id: invite.tenant_id, stream }));
+      JSON.parse(invite.services_json).forEach((service: string) => this.services.push({ staff_id: id, tenant_id: invite.tenant_id, service }));
+      this.staffSessions.push({ token_hash: sessionHash, staff_id: id, expires_at: expiresAt });
+      return { id, tenant_id: invite.tenant_id, name: invite.name, username: invite.username };
+    }
+    return null;
+  }
+
+  async all(sql: string, params: any[]) {
+    if (sql.includes("SELECT stream FROM staff_classes")) {
+      return { results: this.classes.filter((item) => item.staff_id === params[0]).map(({ stream }) => ({ stream })) };
+    }
+    if (sql.includes("SELECT service FROM staff_services")) {
+      return { results: this.services.filter((item) => item.staff_id === params[0]).map(({ service }) => ({ service })) };
+    }
+    return { results: [] };
+  }
+
+  async run(sql: string, params: any[]) {
+    if (sql.startsWith("INSERT INTO tenants")) {
+      if (sql.includes("VALUES (?, ?, ?, ?, 'trial')")) {
+        const [id, name, school_code, owner_sub] = params;
+        this.tenants.push({ id, name, school_code, owner_sub, plan: "trial" });
+      } else {
+        const [id, name, school_code, owner_sub, plan] = params;
+        this.tenants.push({ id, name, school_code, owner_sub, plan });
+      }
+    } else if (sql.startsWith("INSERT INTO admin_accounts")) {
+      const [id, tenant_id, name, email, password_hash, salt] = params;
+      this.admins.push({ id, tenant_id, name, email, password_hash, salt, active: 1 });
+    } else if (sql.startsWith("INSERT INTO admin_account_sessions")) {
+      const [token_hash, admin_id, expires_at] = params;
+      this.adminSessions.push({ token_hash, admin_id, expires_at });
+    } else if (sql.startsWith("INSERT INTO staff_sessions")) {
+      const [token_hash, staff_id, expires_at] = params;
+      this.staffSessions.push({ token_hash, staff_id, expires_at });
+    } else if (sql.startsWith("DELETE FROM staff_sessions WHERE expires_at")) {
+      this.staffSessions = this.staffSessions.filter((item) => item.expires_at > params[0]);
+    } else if (sql.startsWith("DELETE FROM admin_account_sessions WHERE expires_at")) {
+      this.adminSessions = this.adminSessions.filter((item) => item.expires_at > params[0]);
+    } else if (sql.startsWith("UPDATE staff_invites SET revoked_at")) {
+      const [revokedAt, tenantId, username] = params;
+      this.invitations.filter((item) => item.tenant_id === tenantId && item.username === username && !item.redeemed_at && !item.revoked_at)
+        .forEach((item) => { item.revoked_at = revokedAt; });
+    } else if (sql.startsWith("INSERT INTO staff_invites")) {
+      const [id, tenant_id, name, username, classes_json, services_json, token_hash, expires_at, created_by] = params;
+      this.invitations.push({ id, tenant_id, name, username, classes_json, services_json, token_hash, expires_at, created_by, redeemed_at: null, revoked_at: null });
+    }
+    return { success: true, results: [], meta: { changes: 1 } };
+  }
+}
+
+function post(path: string, body: unknown) {
+  return new Request(`https://school.example${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("multi-school staff authentication", () => {
+  it("creates the owner's named school workspace and returns its school code", async () => {
+    const DB = new MemoryDb();
+    const response = await handleApi(post("/api/auth/admin-register", {
+      name: "Leem Owner", schoolName: "Green Valley Academy", email: "owner@greenvalley.example", password: "a-long-owner-password",
+    }), { DB }, null);
+
+    expect(response.status).toBe(200);
+    const session = await response.json();
+    expect(DB.tenants[0].name).toBe("Green Valley Academy");
+    expect(session.tenant.name).toBe("Green Valley Academy");
+    expect(session.tenant.schoolCode).toMatch(/^ET-[A-F0-9]{16}$/);
+  });
+
+  it("scopes identical usernames to the selected school and blocks cross-school credentials", async () => {
+    const DB = new MemoryDb();
+    DB.tenants.push(
+      { id: "tenant-a", name: "School A", school_code: "ET-SCHOOL-A", owner_sub: "owner-a", plan: "trial" },
+      { id: "tenant-b", name: "School B", school_code: "ET-SCHOOL-B", owner_sub: "owner-b", plan: "trial" },
+    );
+    const salt = "01".repeat(16);
+    DB.staff.push(
+      { id: "staff-a", tenant_id: "tenant-a", name: "Teacher A", username: "teacher", password_hash: await passwordHash("school-a-password", salt), salt, active: 1, must_change_login: 0 },
+      { id: "staff-b", tenant_id: "tenant-b", name: "Teacher B", username: "teacher", password_hash: await passwordHash("school-b-password", salt), salt, active: 1, must_change_login: 0 },
+    );
+    DB.classes.push({ staff_id: "staff-a", tenant_id: "tenant-a", stream: "Grade 1 A" }, { staff_id: "staff-b", tenant_id: "tenant-b", stream: "Grade 2 B" });
+    DB.services.push({ staff_id: "staff-a", tenant_id: "tenant-a", service: "dashboard" }, { staff_id: "staff-b", tenant_id: "tenant-b", service: "marks" });
+
+    const loginA = await handleApi(post("/api/auth/login", { schoolCode: "et-school-a", username: "teacher", password: "school-a-password" }), { DB }, null);
+    const loginB = await handleApi(post("/api/auth/login", { schoolCode: "ET-SCHOOL-B", username: "teacher", password: "school-b-password" }), { DB }, null);
+    const crossTenant = await handleApi(post("/api/auth/login", { schoolCode: "ET-SCHOOL-A", username: "teacher", password: "school-b-password" }), { DB }, null);
+
+    expect(loginA.status).toBe(200);
+    expect((await loginA.json()).staff.id).toBe("staff-a");
+    expect(loginB.status).toBe(200);
+    expect((await loginB.json()).staff.id).toBe("staff-b");
+    expect(crossTenant.status).toBe(401);
+    expect(await crossTenant.json()).toMatchObject({ code: "BAD_CREDENTIALS" });
+  });
+
+  it("issues hashed, expiring invitations; redemption activates the teacher once", async () => {
+    const DB = new MemoryDb();
+    DB.tenants.push({ id: "tenant-a", name: "School A", school_code: "ET-SCHOOL-A", owner_sub: "admin:owner-a", plan: "trial" });
+    const adminUser = { sub: "admin:owner-a", name: "Owner", email: "owner@example.test" };
+    const create = await handleApi(post("/api/staff/invites", {
+      name: "Teacher One", username: "teacher.one", classes: ["Grade 1 A"], services: ["dashboard", "attendance"],
+    }), { DB }, adminUser);
+    expect(create.status).toBe(201);
+    const { invitation } = await create.json();
+    expect(invitation.code).toMatch(/^[0-9a-f]{64}$/);
+    expect(DB.invitations[0].token_hash).not.toBe(invitation.code);
+    expect(DB.staff).toHaveLength(0);
+
+    const accepted = await handleApi(post("/api/auth/accept-invite", { inviteCode: invitation.code, password: "teacher-chosen-password" }), { DB }, null);
+    expect(accepted.status).toBe(201);
+    const teacherSession = await accepted.json();
+    expect(teacherSession.role).toBe("teacher");
+    expect(teacherSession.staff.username).toBe("teacher.one");
+    expect(teacherSession.staff.mustChangeLogin).toBe(false);
+    expect(DB.staff).toHaveLength(1);
+    expect(DB.staff[0].active).toBe(1);
+    expect(DB.staff[0].password_hash).not.toBe("teacher-chosen-password");
+    expect(DB.classes).toContainEqual({ staff_id: DB.staff[0].id, tenant_id: "tenant-a", stream: "Grade 1 A" });
+
+    const reused = await handleApi(post("/api/auth/accept-invite", { inviteCode: invitation.code, password: "teacher-chosen-password" }), { DB }, null);
+    expect(reused.status).toBe(400);
+    expect(DB.staff).toHaveLength(1);
+
+    const expiredCreate = await handleApi(post("/api/staff/invites", {
+      name: "Teacher Two", username: "teacher.two", classes: ["Grade 1 B"], services: ["dashboard"],
+    }), { DB }, adminUser);
+    const expiredInvitation = (await expiredCreate.json()).invitation;
+    const storedExpired = DB.invitations.find((item) => item.username === "teacher.two");
+    storedExpired.expires_at = "2000-01-01T00:00:00.000Z";
+    const expired = await handleApi(post("/api/auth/accept-invite", { inviteCode: expiredInvitation.code, password: "another-good-password" }), { DB }, null);
+    expect(expired.status).toBe(400);
+    expect(DB.staff).toHaveLength(1);
+  });
+
+  it("migrates existing tenant codes and replaces global username uniqueness", () => {
+    const migration = readFileSync("drizzle/migrations/0003_school_scoped_staff_auth.sql", "utf8");
+    expect(migration).toContain("md5(id)");
+    expect(migration).toContain("DROP INDEX IF EXISTS public.idx_staff_username");
+    expect(migration).toContain("ON public.staff (tenant_id, username)");
+    expect(migration).toContain("CREATE TABLE IF NOT EXISTS public.staff_invites");
+    expect(migration).toContain("token_hash TEXT NOT NULL UNIQUE");
+    expect(migration).toContain("DEFAULT to_char(now() AT TIME ZONE 'utc'");
+    const journal = JSON.parse(readFileSync("drizzle/migrations/meta/_journal.json", "utf8"));
+    expect(journal.entries[3]).toMatchObject({ idx: 3, tag: "0003_school_scoped_staff_auth" });
   });
 });

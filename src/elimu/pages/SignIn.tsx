@@ -17,10 +17,12 @@ export default function SignIn({
 }) {
   const [adminMode, setAdminMode] = useState<AdminMode>('login');
   const [adminName, setAdminName] = useState('');
+  const [schoolName, setSchoolName] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [teacherUsername, setTeacherUsername] = useState('');
+  const [teacherSchoolCode, setTeacherSchoolCode] = useState('');
   const [teacherPassword, setTeacherPassword] = useState('');
   const [adminError, setAdminError] = useState('');
   const [teacherError, setTeacherError] = useState('');
@@ -36,6 +38,7 @@ export default function SignIn({
         if (adminPassword !== confirmPassword) throw new Error('The passwords do not match.');
         await api.post('/api/auth/admin-register', {
           name: adminName,
+          schoolName,
           email: adminEmail,
           password: adminPassword,
         });
@@ -55,7 +58,7 @@ export default function SignIn({
     setTeacherBusy(true);
     setTeacherError('');
     try {
-      await api.post('/api/auth/login', { username: teacherUsername, password: teacherPassword });
+      await api.post('/api/auth/login', { schoolCode: teacherSchoolCode, username: teacherUsername, password: teacherPassword });
       await onRetry();
     } catch (err) {
       setTeacherError(err instanceof Error ? err.message : 'Sign in failed');
@@ -144,6 +147,21 @@ export default function SignIn({
                   />
                 </div>
               )}
+              {adminMode === 'register' && (
+                <div>
+                  <label className={labelCls} htmlFor="school-name">School name</label>
+                  <input
+                    id="school-name"
+                    className={inputCls}
+                    value={schoolName}
+                    onChange={(e) => setSchoolName(e.target.value)}
+                    placeholder="e.g. Green Valley Academy"
+                    autoComplete="organization"
+                    maxLength={160}
+                    required
+                  />
+                </div>
+              )}
               <div>
                 <label className={labelCls} htmlFor="admin-email">Email</label>
                 <input
@@ -186,7 +204,7 @@ export default function SignIn({
                     />
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed">
-                    Use at least 12 characters. Creating an account opens a separate Starter Trial school workspace.
+                    Use at least 12 characters. Creating an account opens a separate Starter Trial workspace for this school.
                     Email ownership is not verified yet.
                   </p>
                 </>
@@ -214,6 +232,18 @@ export default function SignIn({
               <KeyRound className="w-4 h-4 text-indigo-400" /> Teacher sign-in
             </div>
             {teacherError && <ErrorNote message={teacherError} />}
+            <div>
+              <label className={labelCls} htmlFor="staff-school-code">School code</label>
+              <input
+                id="staff-school-code"
+                className={inputCls}
+                value={teacherSchoolCode}
+                onChange={(e) => setTeacherSchoolCode(e.target.value.toUpperCase())}
+                placeholder="e.g. ET-1A2B3C4D5E6F7788"
+                autoComplete="organization"
+                required
+              />
+            </div>
             <div>
               <label className={labelCls} htmlFor="staff-username">Username</label>
               <input
@@ -243,8 +273,7 @@ export default function SignIn({
               <LogIn className="w-4 h-4" /> {teacherBusy ? 'Signing in…' : 'Sign in with school login'}
             </button>
             <p className="text-[11px] text-slate-500 leading-relaxed">
-              Your administrator creates your username and initial password. You will be asked to change
-              them the first time you sign in.
+              Your school owner gives you the school code and username. Use the invitation code in the ElimuTrack Teacher app to set your password.
             </p>
           </form>
           {session && !session.authenticated && (

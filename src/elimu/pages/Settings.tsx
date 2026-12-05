@@ -145,6 +145,19 @@ export default function Settings({ ctx }: { ctx: AppCtx }) {
 
       {error && <ErrorNote message={error} />}
 
+      <div className="bg-indigo-500/10 border border-indigo-500/30 rounded-2xl p-5 space-y-2">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-200">School sign-in code</h3>
+        <div className="flex flex-wrap items-center gap-3">
+          <code className="text-lg font-bold tracking-wider text-white">{ctx.session.tenant?.schoolCode || 'Not available'}</code>
+          {ctx.session.tenant?.schoolCode && (
+            <button className={btnGhost} type="button" onClick={() => void navigator.clipboard?.writeText(ctx.session.tenant.schoolCode)}>
+              Copy school code
+            </button>
+          )}
+        </div>
+        <p className="text-xs text-slate-400">Give this code to teachers so they can select your school in the website or mobile app. It is not a password.</p>
+      </div>
+
       {/* School Type */}
       <div className="bg-slate-900/80 backdrop-blur-md rounded-3xl border border-slate-800/80 overflow-hidden shadow-xl">
         <div className="p-5 border-b border-slate-800/80">

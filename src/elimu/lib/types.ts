@@ -10,6 +10,7 @@ export interface SessionUser {
 export interface Tenant {
   id: string;
   name: string;
+  schoolCode: string;
   plan: Plan;
   owner_sub: string;
 }

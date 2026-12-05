@@ -138,6 +138,15 @@ async function hashPassword(password, saltHex) {
 var PBKDF2_ITERATIONS = 6e4;
 var newSalt = () => hexOf(crypto.getRandomValues(new Uint8Array(16)));
 var newToken = () => hexOf(crypto.getRandomValues(new Uint8Array(32)));
+var isUniqueViolation = (error) => /unique|duplicate key/i.test(String(error && error.message || error));
+async function newSchoolCode(env) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const code = `ET-${hexOf(crypto.getRandomValues(new Uint8Array(8))).toUpperCase()}`;
+    const exists = await env.DB.prepare("SELECT id FROM tenants WHERE school_code = ?").bind(code).first();
+    if (!exists) return code;
+  }
+  throw new Error("Could not allocate a unique school code");
+}
 function cookiesOf(request) {
   const out = {};
   for (const part of (request.headers.get("Cookie") || "").split(";")) {
@@ -263,6 +272,7 @@ function sessionPayload(access, user) {
   const tenant = {
     id: access.tenant.id,
     name: access.tenant.name,
+    schoolCode: access.tenant.school_code,
     plan: access.tenant.plan,
     owner_sub: access.tenant.owner_sub
   };
@@ -411,15 +421,18 @@ async function ensureTenant(env, user) {
   const tenant = {
     id: uuid(),
     name: `${base}'s School`,
+    school_code: await newSchoolCode(env),
     owner_sub: user.sub,
     plan: "trial"
   };
   try {
     await env.DB.prepare(
-      "INSERT INTO tenants (id, name, owner_sub, plan) VALUES (?, ?, ?, ?)"
-    ).bind(tenant.id, tenant.name, tenant.owner_sub, tenant.plan).run();
-  } catch {
-    return env.DB.prepare("SELECT * FROM tenants WHERE owner_sub = ?").bind(user.sub).first();
+      "INSERT INTO tenants (id, name, school_code, owner_sub, plan) VALUES (?, ?, ?, ?, ?)"
+    ).bind(tenant.id, tenant.name, tenant.school_code, tenant.owner_sub, tenant.plan).run();
+  } catch (error) {
+    const raced = await env.DB.prepare("SELECT * FROM tenants WHERE owner_sub = ?").bind(user.sub).first();
+    if (raced) return raced;
+    throw error;
   }
   return tenant;
 }
@@ -1098,14 +1111,53 @@ async function createStaff(env, access, body) {
        VALUES (?, ?, ?, ?, ?, ?, 1, 1)`
     ).bind(id, access.tenant.id, input.name, input.username, hash, salt).run();
   } catch (e) {
-    if (String(e && e.message).includes("UNIQUE")) {
-      return err(409, "DUPLICATE_USERNAME", "That username is already taken \u2014 choose another");
+    if (isUniqueViolation(e)) {
+      return err(409, "DUPLICATE_USERNAME", "That username is already taken in this school \u2014 choose another");
     }
     throw e;
   }
   await setStaffGrants(env, access.tenant, id, input.services, input.classes);
   const all = await staffWithGrants(env, access.tenant.id);
   return json2({ staff: all.find((s) => s.id === id) || null }, { status: 201 });
+}
+async function createStaffInvitation(env, access, body) {
+  const input = validateStaffInput(body);
+  if (input.error) return input.error;
+  if (input.name.length > 120) return err(400, "VALIDATION", "Teacher name must be 120 characters or fewer");
+  if (!input.services.length) return err(400, "VALIDATION", "Choose at least one service for this teacher");
+  if (!input.classes.length) return err(400, "VALIDATION", "Assign at least one class to this teacher");
+  const existing = await env.DB.prepare(
+    "SELECT id FROM staff WHERE tenant_id = ? AND username = ?"
+  ).bind(access.tenant.id, input.username).first();
+  if (existing) return err(409, "DUPLICATE_USERNAME", "That username is already taken in this school \u2014 choose another");
+
+  const invitationId = `inv_${uuid()}`;
+  const code = newToken();
+  const tokenHash = await sha256Hex(code);
+  const now = nowIso();
+  const expiresAt = new Date(Date.now() + 7 * 864e5).toISOString();
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE staff_invites SET revoked_at = ? WHERE tenant_id = ? AND username = ? AND redeemed_at IS NULL AND revoked_at IS NULL"
+      ).bind(now, access.tenant.id, input.username),
+      env.DB.prepare(
+        `INSERT INTO staff_invites
+           (id, tenant_id, name, username, classes_json, services_json, token_hash, expires_at, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        invitationId, access.tenant.id, input.name, input.username,
+        JSON.stringify(input.classes), JSON.stringify(input.services), tokenHash,
+        expiresAt, access.tenant.owner_sub || "admin"
+      )
+    ]);
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      return err(409, "INVITATION_CONFLICT", "A teacher with that username or invitation already exists in this school");
+    }
+    throw error;
+  }
+  return json2({ invitation: { code, username: input.username, teacherName: input.name, expiresAt } }, { status: 201 });
 }
 async function updateStaff(env, access, body) {
   const id = String(body.id || "");
@@ -1177,14 +1229,18 @@ async function resetStaffLogin(env, access, body) {
   return json2({ reset: true });
 }
 async function staffLogin(env, request, body) {
+  const schoolCode = String(body.schoolCode || "").trim().toUpperCase();
   const username = String(body.username || "").trim().toLowerCase();
   const password = String(body.password || "");
-  if (!username || !password) return err(400, "VALIDATION", "Enter your username and password");
+  if (!schoolCode || !username || !password || schoolCode.length > 64 || username.length > 32 || password.length > 1024) {
+    return err(400, "VALIDATION", "Enter your school code, username and password");
+  }
   try {
-    const staff = await env.DB.prepare(
-      "SELECT * FROM staff WHERE username = ? AND active = 1"
-    ).bind(username).first();
-    const invalid2 = err(401, "BAD_CREDENTIALS", "Username or password is incorrect");
+    const tenant = await env.DB.prepare("SELECT id FROM tenants WHERE school_code = ?").bind(schoolCode).first();
+    const staff = tenant ? await env.DB.prepare(
+      "SELECT * FROM staff WHERE tenant_id = ? AND username = ? AND active = 1"
+    ).bind(tenant.id, username).first() : null;
+    const invalid2 = err(401, "BAD_CREDENTIALS", "School code, username or password is incorrect");
     if (!staff) {
       await hashPassword(password, "00");
       return invalid2;
@@ -1206,6 +1262,72 @@ async function staffLogin(env, request, body) {
   } catch (e) {
     console.error("staff login failed:", e && e.message);
     return err(500, "LOGIN_FAILED", "Sign-in could not be completed \u2014 try again");
+  }
+}
+async function acceptStaffInvitation(env, request, body) {
+  const code = String(body.inviteCode || "").trim().toLowerCase();
+  const password = String(body.password || "");
+  if (!/^[0-9a-f]{64}$/.test(code)) return err(400, "INVITE_INVALID", "Invitation code is invalid, expired, or already used");
+  if (password.length < 8 || password.length > 1024) {
+    return err(400, "WEAK_PASSWORD", "Choose a password of at least 8 characters");
+  }
+  const now = nowIso();
+  const expires = new Date(Date.now() + SESSION_DAYS * 864e5).toISOString();
+  const token = newToken();
+  const tokenHash = await sha256Hex(token);
+  const salt = newSalt();
+  const passwordHash = await hashPassword(password, salt);
+  const staffId = `stf_${uuid()}`;
+  try {
+    // Claiming the code, creating the active account and grants, and storing
+    // the hashed session happen in one SQL statement. Concurrent/repeated
+    // redemption therefore succeeds at most once; an insert failure rolls back.
+    const staff = await env.DB.prepare(
+      `WITH claimed AS (
+         UPDATE staff_invites
+            SET redeemed_at = ?
+          WHERE token_hash = ? AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > ?
+          RETURNING tenant_id, name, username, classes_json, services_json
+       ), created AS (
+         INSERT INTO staff (id, tenant_id, name, username, password_hash, salt, must_change_login, active)
+         SELECT ?, tenant_id, name, username, ?, ?, 0, 1 FROM claimed
+         RETURNING id, tenant_id
+       ), class_grants AS (
+         INSERT INTO staff_classes (staff_id, tenant_id, stream)
+         SELECT created.id, created.tenant_id, grant_row.value
+           FROM created CROSS JOIN claimed
+           CROSS JOIN LATERAL jsonb_array_elements_text(claimed.classes_json::jsonb) AS grant_row(value)
+         RETURNING staff_id
+       ), service_grants AS (
+         INSERT INTO staff_services (staff_id, tenant_id, service)
+         SELECT created.id, created.tenant_id, grant_row.value
+           FROM created CROSS JOIN claimed
+           CROSS JOIN LATERAL jsonb_array_elements_text(claimed.services_json::jsonb) AS grant_row(value)
+         RETURNING staff_id
+       ), saved_session AS (
+         INSERT INTO staff_sessions (token_hash, staff_id, expires_at)
+         SELECT ?, id, ? FROM created
+         RETURNING staff_id
+       )
+       SELECT created.id, created.tenant_id, claimed.name, claimed.username
+         FROM created JOIN claimed ON TRUE`
+    ).bind(now, await sha256Hex(code), now, staffId, passwordHash, salt, tokenHash, expires).first();
+    if (!staff) return err(400, "INVITE_INVALID", "Invitation code is invalid, expired, or already used");
+    const access = await teacherAccess(env, {
+      id: staff.id, tenant_id: staff.tenant_id, name: staff.name, username: staff.username,
+      must_change_login: 0, active: 1
+    });
+    if (!access) return err(500, "NO_TENANT", "This school workspace is not ready yet");
+    return jsonWithCookie(
+      { ...sessionPayload(access, null), token, expiresAtMillis: Date.parse(expires) },
+      staffCookie(token, env, request), 201
+    );
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      return err(409, "INVITE_INVALID", "Invitation code is invalid, expired, or already used");
+    }
+    console.error("Invitation redemption failed:", error && error.message);
+    return err(500, "INVITE_FAILED", "The account could not be set up. Request a new invitation and try again.");
   }
 }
 function constantTimeEqual(a, b) {
@@ -1250,10 +1372,11 @@ async function adminLogin(env, request, body) {
 }
 async function adminRegister(env, request, body) {
   const name = String(body.name || "").trim().slice(0, 120);
+  const schoolName = String(body.schoolName || "").trim().slice(0, 160);
   const email = String(body.email || "").trim().toLowerCase();
   const password = String(body.password || "");
-  if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320) {
-    return err(400, "VALIDATION", "Enter your name and a valid email address");
+  if (!name || schoolName.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320) {
+    return err(400, "VALIDATION", "Enter your name, the school's name and a valid email address");
   }
   if (password.length < 12 || password.length > 1024) {
     return err(400, "WEAK_PASSWORD", "Use a password of at least 12 characters");
@@ -1261,14 +1384,15 @@ async function adminRegister(env, request, body) {
   try {
     const id = uuid();
     const tenantId = uuid();
-    const tenantName = `${name}'s School`;
+    const tenantName = schoolName;
+    const schoolCode = await newSchoolCode(env);
     const user = { sub: `admin:${id}`, name, email };
     const salt = newSalt();
     const passwordHash = await hashPassword(password, salt);
     const token = newToken();
     const expires = new Date(Date.now() + ADMIN_SESSION_DAYS * 864e5).toISOString();
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO tenants (id, name, owner_sub, plan) VALUES (?, ?, ?, 'trial')").bind(tenantId, tenantName, user.sub),
+      env.DB.prepare("INSERT INTO tenants (id, name, school_code, owner_sub, plan) VALUES (?, ?, ?, ?, 'trial')").bind(tenantId, tenantName, schoolCode, user.sub),
       env.DB.prepare("INSERT INTO admin_accounts (id, tenant_id, name, email, password_hash, salt) VALUES (?, ?, ?, ?, ?, ?)").bind(id, tenantId, name, email, passwordHash, salt),
       env.DB.prepare("DELETE FROM admin_account_sessions WHERE expires_at <= ?").bind(nowIso()),
       env.DB.prepare("INSERT INTO admin_account_sessions (token_hash, admin_id, expires_at) VALUES (?, ?, ?)").bind(await sha256Hex(token), id, expires)
@@ -1319,7 +1443,7 @@ async function changeOwnLogin(env, access, body) {
       "UPDATE staff SET username = ?, password_hash = ?, salt = ?, must_change_login = 0 WHERE id = ?"
     ).bind(targetUsername, nextHash, salt, staff.id).run();
   } catch (e) {
-    if (String(e && e.message).includes("UNIQUE")) {
+    if (isUniqueViolation(e)) {
       return err(409, "DUPLICATE_USERNAME", "That username is already taken — choose another");
     }
     throw e;
@@ -1918,7 +2042,7 @@ async function saveScheme(env, access, user, body, isUpdate) {
       fields.remarks
     ).run();
   } catch (e) {
-    if (String(e && e.message).includes("UNIQUE")) {
+    if (isUniqueViolation(e)) {
       return err(409, "DUPLICATE_LESSON", "That week and lesson (LSN) already has a scheme row for this class and learning area");
     }
     throw e;
@@ -3612,7 +3736,7 @@ export async function handleApi(request, env, user) {
   // A bearer token is explicit authorization, not an ambient cookie, so it is
   // safe to accept cross-origin when the browser can read the CORS response.
   const hasBearer = /^Bearer\s+\S+/i.test(request.headers.get("Authorization") || "");
-  const isAuthRoute = path === "/api/auth/login" || path === "/api/auth/admin-login" || path === "/api/auth/logout";
+  const isAuthRoute = path === "/api/auth/login" || path === "/api/auth/accept-invite" || path === "/api/auth/admin-login" || path === "/api/auth/logout";
   if (mutating && !hasBearer && !isAuthRoute &&
       !isSameOriginRequest(request, url.origin) && !isSameOriginRequest(request, env.APP_ORIGIN)) {
     return err(403, "BAD_ORIGIN", "Cross-origin request rejected");
@@ -3625,6 +3749,7 @@ export async function handleApi(request, env, user) {
     return json2(sessionPayload(access2, user));
   }
   if (path === "/api/auth/login" && method === "POST") return staffLogin(env, request, body);
+  if (path === "/api/auth/accept-invite" && method === "POST") return acceptStaffInvitation(env, request, body);
   if (path === "/api/auth/admin-login" && method === "POST") return adminLogin(env, request, body);
   if (path === "/api/auth/admin-register" && method === "POST") return adminRegister(env, request, body);
   if (path === "/api/auth/logout" && method === "POST") return staffLogout(env, request);
@@ -3646,6 +3771,7 @@ export async function handleApi(request, env, user) {
   }
   if (path === "/api/staff" && method === "GET") return json2({ staff: await staffWithGrants(env, tenant.id) });
   if (path === "/api/staff" && method === "POST") return createStaff(env, access, body);
+  if (path === "/api/staff/invites" && method === "POST") return createStaffInvitation(env, access, body);
   if (path === "/api/staff" && method === "PUT") return updateStaff(env, access, body);
   if (path === "/api/staff/reset" && method === "POST") return resetStaffLogin(env, access, body);
   if (path === "/api/fees/config" && method === "GET") {
