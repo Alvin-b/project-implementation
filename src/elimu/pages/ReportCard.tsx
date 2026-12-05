@@ -37,6 +37,7 @@ export default function ReportCard({ ctx }: { ctx: AppCtx }) {
   const [values, setValues] = useState<CbcEvidence[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [dataLearnerId, setDataLearnerId] = useState<string | null>(null);
 
   const learner: Learner | undefined = useMemo(() => {
     if (ctx.selectedLearnerId) {
@@ -47,8 +48,20 @@ export default function ReportCard({ ctx }: { ctx: AppCtx }) {
   }, [ctx.selectedLearnerId, ctx.learners, ctx.visibleLearners]);
 
   useEffect(() => {
-    if (!learner) return;
+    if (!learner) {
+      setMarks([]);
+      setCompetencies([]);
+      setValues([]);
+      setDataLearnerId(null);
+      setLoading(false);
+      setError('');
+      return;
+    }
     let cancelled = false;
+    setMarks([]);
+    setCompetencies([]);
+    setValues([]);
+    setDataLearnerId(null);
     setLoading(true);
     setError('');
     Promise.all([
@@ -61,12 +74,13 @@ export default function ReportCard({ ctx }: { ctx: AppCtx }) {
           setMarks(markRes.marks);
           setCompetencies(competencyRes.records);
           setValues(valueRes.records);
+          setDataLearnerId(learner.id);
         }
       })
       .catch((err) => { if (!cancelled) setError(err instanceof ApiError ? err.message : 'Failed to load marks'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [learner?.id]);
+  }, [learner]);
 
   if (!learner) {
     return (
@@ -77,8 +91,12 @@ export default function ReportCard({ ctx }: { ctx: AppCtx }) {
   }
 
   const subjects = subjectsForGrade(learner.gradeLevel);
+  const hasCurrentData = dataLearnerId === learner.id;
+  const currentMarks = hasCurrentData ? marks : [];
+  const currentCompetencies = hasCurrentData ? competencies : [];
+  const currentValues = hasCurrentData ? values : [];
   const marksById: LearnerMarks = {};
-  for (const m of marks) marksById[m.subjectId] = { score: m.score, rubric: m.rubric, points: m.points };
+  for (const m of currentMarks) marksById[m.subjectId] = { score: m.score, rubric: m.rubric, points: m.points };
 
   const scored = subjects.filter((s) => marksById[s.id]);
   const totalPoints = scored.reduce((acc, s) => acc + (marksById[s.id]?.points || 0), 0);
@@ -118,7 +136,7 @@ export default function ReportCard({ ctx }: { ctx: AppCtx }) {
                 ))}
               </select>
             </div>
-            <button className={`${btnPrimary} no-print`} onClick={() => window.print()}>
+            <button className={`${btnPrimary} no-print`} onClick={() => window.print()} disabled={loading || !hasCurrentData || !!error}>
               <Printer className="w-4 h-4" /> Print Official Report Card
             </button>
           </>
@@ -161,7 +179,7 @@ export default function ReportCard({ ctx }: { ctx: AppCtx }) {
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">
             Continuous Competency &amp; Subject Performance
           </h3>
-          {loading ? (
+          {loading || !hasCurrentData ? (
             <div className="h-32 rounded-2xl animate-shimmer" />
           ) : (
             <table className="w-full text-left text-xs border border-slate-800 rounded-2xl overflow-hidden">
@@ -211,9 +229,11 @@ export default function ReportCard({ ctx }: { ctx: AppCtx }) {
         <div className="grid md:grid-cols-2 gap-4">
           <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">Core competency evidence</h3>
-            {competencies.length ? (
+            {!hasCurrentData ? (
+              <div className="h-20 rounded-xl animate-shimmer" />
+            ) : currentCompetencies.length ? (
               <div className="space-y-3">
-                {competencies.slice(0, 8).map((item) => (
+                {currentCompetencies.slice(0, 8).map((item) => (
                   <div key={item.id} className="border-b border-slate-800 last:border-0 pb-3 last:pb-0">
                     <div className="flex items-start justify-between gap-3">
                       <div>
@@ -231,9 +251,11 @@ export default function ReportCard({ ctx }: { ctx: AppCtx }) {
           </div>
           <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">Values &amp; character evidence</h3>
-            {values.length ? (
+            {!hasCurrentData ? (
+              <div className="h-20 rounded-xl animate-shimmer" />
+            ) : currentValues.length ? (
               <div className="space-y-3">
-                {values.slice(0, 8).map((item) => (
+                {currentValues.slice(0, 8).map((item) => (
                   <div key={item.id} className="border-b border-slate-800 last:border-0 pb-3 last:pb-0">
                     <div className="flex items-start justify-between gap-3">
                       <div>
@@ -302,7 +324,7 @@ export default function ReportCard({ ctx }: { ctx: AppCtx }) {
         </div>
       </div>
 
-      {scored.length === 0 && !loading && (
+      {scored.length === 0 && hasCurrentData && !loading && (
         <div className="flex items-center gap-2 text-amber-300 text-xs bg-amber-500/10 border border-amber-500/30 p-3 rounded-xl">
           <AlertTriangle className="w-4 h-4" /> No marks recorded for this learner yet.
         </div>

@@ -47,6 +47,16 @@ async function randomToken() {
   return [...b].map((x) => x.toString(36).padStart(2, "0")).join("").slice(0, 20).toUpperCase();
 }
 
+const PARENT_LINK_TTL_MS = 180 * 24 * 60 * 60 * 1000;
+
+export function parentLinkExpiresAt(createdAt) {
+  const value = String(createdAt || "");
+  const normalized = value.includes("T") ? value : value.replace(" ", "T");
+  const withZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized) ? normalized : `${normalized}Z`;
+  const created = Date.parse(withZone);
+  return Number.isFinite(created) ? new Date(created + PARENT_LINK_TTL_MS) : null;
+}
+
 export async function handleParentPublic(path, method, body, q, env, h) {
   const { json2, err, sha256Hex } = h;
   if (path !== "/api/parent/view" && path !== "/api/parent/ack") return null;
@@ -54,6 +64,8 @@ export async function handleParentPublic(path, method, body, q, env, h) {
   if (code.length < 10) return err(400, "VALIDATION", "Enter the access code from the school");
   const link = await env.DB.prepare("SELECT * FROM parent_links WHERE token_hash = ?").bind(await sha256Hex(code)).first();
   if (!link) return err(404, "NOT_FOUND", "That access code is not valid");
+  const expiresAt = parentLinkExpiresAt(link.created_at);
+  if (!expiresAt || expiresAt.getTime() <= Date.now()) return err(404, "NOT_FOUND", "That access code has expired");
   if (path === "/api/parent/ack" && method === "POST") {
     const term = String(body.term || "").slice(0, 40);
     await env.DB.prepare("UPDATE parent_links SET acknowledged_at = ?, acknowledged_term = ? WHERE token_hash = ?")
@@ -145,6 +157,14 @@ export async function handleCbc(path, method, body, q, env, access, author, h) {
     });
   }
 
+  if (path === "/api/parent-links" && method === "DELETE") {
+    if (!isAdmin && !access.services.has("cbc")) return err(403, "SERVICE_DENIED", "This module is not enabled for your account");
+    const learnerId = String(body.learnerId || "");
+    const denied = await assertLearnersInScope(env, access, [learnerId]);
+    if (denied) return denied;
+    await env.DB.prepare("DELETE FROM parent_links WHERE tenant_id = ? AND learner_id = ?").bind(tenant.id, learnerId).run();
+    return json2({ ok: true });
+  }
   if (path === "/api/parent-links" && method === "POST") {
     if (!isAdmin && !access.services.has("cbc")) return err(403, "SERVICE_DENIED", "This module is not enabled for your account");
     const learnerId = String(body.learnerId || "");
@@ -160,7 +180,13 @@ export async function handleCbc(path, method, body, q, env, access, author, h) {
   if (path === "/api/parent-links" && method === "GET") {
     if (!isAdmin && !access.services.has("cbc")) return err(403, "SERVICE_DENIED", "This module is not enabled for your account");
     const res = await env.DB.prepare("SELECT learner_id, created_at, acknowledged_at, acknowledged_term FROM parent_links WHERE tenant_id = ?").bind(tenant.id).all();
-    return json2({ links: res.results.map((r) => ({ learnerId: r.learner_id, createdAt: r.created_at, acknowledgedAt: r.acknowledged_at, acknowledgedTerm: r.acknowledged_term })) });
+    return json2({ links: res.results.map((r) => ({
+      learnerId: r.learner_id,
+      createdAt: r.created_at,
+      expiresAt: parentLinkExpiresAt(r.created_at)?.toISOString() || null,
+      acknowledgedAt: r.acknowledged_at,
+      acknowledgedTerm: r.acknowledged_term
+    })) });
   }
 
   if (path !== "/api/cbc") return null;

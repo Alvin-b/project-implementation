@@ -35,15 +35,15 @@ export default function Attendance({ ctx }: { ctx: AppCtx }) {
   const key = (learnerId: string, d: string) => `${learnerId}|${d}`;
   const statusOf = (learnerId: string, d: string) => records[key(learnerId, d)];
 
-  const toggle = async (learnerId: string) => {
-    const current = statusOf(learnerId, day) || 'present';
+  const toggle = async (learnerId: string, targetDay: string) => {
+    const current = statusOf(learnerId, targetDay) || 'present';
     const next = current === 'present' ? 'absent' : 'present';
-    setRecords((prev) => ({ ...prev, [key(learnerId, day)]: next }));
+    setRecords((prev) => ({ ...prev, [key(learnerId, targetDay)]: next }));
     setSavingIds((prev) => ({ ...prev, [learnerId]: true }));
     try {
-      await api.post('/api/attendance', { items: [{ learnerId, day, status: next }] });
+      await api.post('/api/attendance', { items: [{ learnerId, day: targetDay, status: next }] });
     } catch (err) {
-      setRecords((prev) => ({ ...prev, [key(learnerId, day)]: current }));
+      setRecords((prev) => ({ ...prev, [key(learnerId, targetDay)]: current }));
       setError(err instanceof ApiError ? err.message : 'Failed to save attendance');
     } finally {
       setSavingIds((prev) => ({ ...prev, [learnerId]: false }));
@@ -138,7 +138,7 @@ export default function Attendance({ ctx }: { ctx: AppCtx }) {
                       return (
                         <td key={d.iso} className="p-1 text-center">
                           <button
-                            onClick={() => { setDay(d.iso); void toggle(learner.id); }}
+                            onClick={() => { setDay(d.iso); void toggle(learner.id, d.iso); }}
                             disabled={savingIds[learner.id]}
                             aria-label={`${learner.name} on ${d.label}`}
                             className={`w-8 h-8 rounded-lg text-[10px] font-bold border transition-all ${

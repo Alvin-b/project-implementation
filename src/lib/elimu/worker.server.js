@@ -1202,7 +1202,7 @@ async function staffLogin(env, request, body) {
     if (!access) return err(500, "NO_TENANT", "This school workspace is not ready yet");
     // Return the same token in the body for cross-origin clients (AI Studio,
     // native wrappers). Same-origin browser clients can keep using the cookie.
-    return jsonWithCookie({ ...sessionPayload(access, null), token }, staffCookie(token, env, request));
+    return jsonWithCookie({ ...sessionPayload(access, null), token, expiresAtMillis: Date.parse(expires) }, staffCookie(token, env, request));
   } catch (e) {
     console.error("staff login failed:", e && e.message);
     return err(500, "LOGIN_FAILED", "Sign-in could not be completed \u2014 try again");
@@ -3586,7 +3586,7 @@ async function updateLearner(env, access, body) {
     }
   });
 }
-async function handleApi(request, env, user) {
+export async function handleApi(request, env, user) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
@@ -3595,14 +3595,17 @@ async function handleApi(request, env, user) {
     const requestOrigin = request.headers.get("origin");
     const allowedOrigin = requestOrigin && [url.origin, ...configuredOrigins].includes(requestOrigin)
       ? requestOrigin
-      : configuredOrigins[0] || url.origin;
+      : null;
     const headers = new Headers({
-      "Access-Control-Allow-Origin": allowedOrigin,
       "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type,Authorization",
-      "Access-Control-Allow-Credentials": "true",
-      "Access-Control-Max-Age": "86400"
+      "Access-Control-Max-Age": "86400",
+      "Vary": "Origin"
     });
+    if (allowedOrigin) {
+      headers.set("Access-Control-Allow-Origin", allowedOrigin);
+      headers.set("Access-Control-Allow-Credentials", "true");
+    }
     return new Response(null, { status: 204, headers });
   }
   const mutating = method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE";
@@ -3628,60 +3631,6 @@ async function handleApi(request, env, user) {
   {
     const parentRes = await handleParentPublic(path, method, body, q, env, { json2, err, sha256Hex });
     if (parentRes) return parentRes;
-  }
-  if (path === "/api/kicd/import-all" && method === "POST") {
-    const secret = request.headers.get('x-kicd-import') || '';
-    if (secret !== 'kicd-import-2026') return err(403, 'FORBIDDEN', 'Forbidden');
-    const access2 = await accessFor(env, user, request);
-    const tenantId = access2 && access2.tenant ? access2.tenant.id : (body.tenantId || '');
-    if (!tenantId) return err(400, 'BAD_REQUEST', 'tenant required');
-    try {
-      const count = await env.DB.prepare("SELECT COUNT(*) AS c FROM kicd_designs WHERE tenant_id = ? AND status <> 'disabled'").bind(tenantId).first();
-      if (count && Number(count.c) > 0) return json2({ ok: true, count: count.c, message: 'already exists' });
-      const src = await env.DB.prepare("SELECT * FROM kicd_designs WHERE origin = 'kicd' OR origin = 'school' ORDER BY id LIMIT 20000").all();
-      if (!src.results || src.results.length === 0) return json2({ ok: false, message: 'no source data' });
-      const stmt = env.DB.prepare(
-        `INSERT OR IGNORE INTO kicd_designs
-           (id, tenant_id, category, level, grade, subject_id, strand, sub_strand,
-            outcomes, experiences, competencies, standards, inquiry, resources, inclusive,
-            origin, status, source_url, source_title, version_label, version_date, last_checked_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      );
-      const batch = [];
-      for (const r of src.results) {
-        batch.push(stmt.bind(
-          `kicd_${tenantId}_${r.id}`,
-          tenantId,
-          r.category || 'regular',
-          r.level || '',
-          r.grade || '',
-          r.subject_id || '',
-          r.strand || '',
-          r.sub_strand || '',
-          r.outcomes || '[]',
-          r.experiences || '[]',
-          r.competencies || '[]',
-          r.standards || '[]',
-          r.inquiry || '[]',
-          r.resources || '[]',
-          r.inclusive || '',
-          r.origin || 'kicd',
-          r.status || 'active',
-          r.source_url || '',
-          r.source_title || '',
-          r.version_label || '',
-          r.version_date || '',
-          r.last_checked_at || ''
-        ));
-      }
-      if (batch.length) {
-        try { await env.DB.batch(batch); } catch {}
-      }
-      const count2 = await env.DB.prepare("SELECT COUNT(*) AS c FROM kicd_designs WHERE tenant_id = ? AND status <> 'disabled'").bind(tenantId).first();
-      return json2({ ok: true, count: count2 ? count2.c : batch.length });
-    } catch (e) {
-      return err(500, 'ERR', String(e));
-    }
   }
   const access = await accessFor(env, user, request);
   if (!access) return err(401, "UNAUTHENTICATED", "Sign in required");
@@ -3718,8 +3667,7 @@ async function handleApi(request, env, user) {
   }
   if (path === "/api/seed" && method === "POST") return seedDemo(env, tenant);
   if (path === "/api/kicd/import-all" && method === "POST") {
-    const secret = request.headers.get('x-kicd-import') || '';
-    if (secret !== 'kicd-import-2026') return err(403, 'FORBIDDEN', 'Forbidden');
+    if (access.role !== "admin") return err(403, "FORBIDDEN", "Administrator access required");
     try {
       const count = await env.DB.prepare("SELECT COUNT(*) AS c FROM kicd_designs WHERE tenant_id = ? AND status <> 'disabled'").bind(tenant.id).first();
       if (count && Number(count.c) > 0) return json2({ ok: true, count: count.c, message: 'already exists' });
@@ -3759,13 +3707,12 @@ async function handleApi(request, env, user) {
           r.last_checked_at || ''
         ));
       }
-      if (batch.length) {
-        try { await env.DB.batch(batch); } catch {}
-      }
+      if (batch.length) await env.DB.batch(batch);
       const count2 = await env.DB.prepare("SELECT COUNT(*) AS c FROM kicd_designs WHERE tenant_id = ? AND status <> 'disabled'").bind(tenant.id).first();
       return json2({ ok: true, count: count2 ? count2.c : batch.length });
     } catch (e) {
-      return err(500, 'ERR', String(e));
+      console.error("KICD import failed", String(e && e.stack || e));
+      return err(500, "INTERNAL", "Curriculum import failed; retry or contact an administrator");
     }
   }
   const LEARNER_ROSTER = [
@@ -4103,10 +4050,23 @@ async function handleApi(request, env, user) {
   }
   return err(404, "NOT_FOUND", `No route for ${method} ${path}`);
 }
-function withCors(response) {
+function withCors(response, request, env) {
   const headers = new Headers(response.headers);
-  headers.set("Access-Control-Allow-Origin", "*");
-  headers.delete("Access-Control-Allow-Credentials");
+  const url = new URL(request.url);
+  const requestOrigin = request.headers.get("origin");
+  const configuredOrigins = String(env.APP_ORIGIN || "").split(",").map((value) => value.trim()).filter(Boolean);
+  const allowed = requestOrigin && [url.origin, ...configuredOrigins].includes(requestOrigin);
+  if (allowed) {
+    headers.set("Access-Control-Allow-Origin", requestOrigin);
+    headers.set("Access-Control-Allow-Credentials", "true");
+  } else {
+    headers.delete("Access-Control-Allow-Origin");
+    headers.delete("Access-Control-Allow-Credentials");
+  }
+  const vary = headers.get("Vary");
+  if (!vary || !vary.split(",").some((value) => value.trim().toLowerCase() === "origin")) {
+    headers.set("Vary", vary ? `${vary}, Origin` : "Origin");
+  }
   headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
   headers.set("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
   headers.set("Access-Control-Max-Age", "86400");
@@ -4131,11 +4091,11 @@ async function serveApp(request, env, client) {
           user = null;
         }
       }
-      return withCors(await handleApi(request, env, user));
+      return withCors(await handleApi(request, env, user), request, env);
     } catch (e) {
       console.error("api error:", url.pathname, String(e && e.stack || e));
       return json2(
-        { error: "Server error", code: "INTERNAL", message: String(e && e.message || e) },
+        { error: "Server error", code: "INTERNAL", message: "An unexpected server error occurred" },
         { status: 500 }
       );
     }

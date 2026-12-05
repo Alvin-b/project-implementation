@@ -9,11 +9,12 @@ async function handle({ request }: { request: Request }) {
     import("@/integrations/supabase/client.server"),
   ]);
   const url = new URL(request.url);
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host;
   const env = {
     DB: db,
     STORAGE: supabaseAdmin.storage.from("portfolio"),
-    APP_ORIGIN: [url.origin, `https://${host}`, `http://${host}`].join(","),
+    // Use the canonical incoming origin. Forwarded host headers are not an
+    // authorization signal and must not expand the credentialed CORS allowlist.
+    APP_ORIGIN: url.origin,
     EVOLUTION_BASE_URL: process.env["EVOLUTION_BASE_URL"],
     EVOLUTION_API_KEY: process.env["EVOLUTION_API_KEY"],
     EVOLUTION_INSTANCE: process.env["EVOLUTION_INSTANCE"],
