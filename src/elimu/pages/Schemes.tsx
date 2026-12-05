@@ -33,6 +33,8 @@ const hasSchemeContent = (d: KicdDesign) =>
   );
 const detailScore = (d: KicdDesign) =>
   (d.outcomes || []).length * 3 + (d.experiences || []).length * 2 + (d.inquiry || []).length;
+const curriculumCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const curriculumOrder = (a: string, b: string) => curriculumCollator.compare(String(a || ''), String(b || ''));
 
 
 interface Draft {
@@ -229,7 +231,9 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
       // "Mass" record. Keep the record with the most curriculum detail.
       if (!existing || detailScore(d) > detailScore(existing)) map.set(key, d);
     }
-    return [...map.values()];
+    return [...map.values()].sort((a, b) =>
+      curriculumOrder(a.strand, b.strand) || curriculumOrder(a.subStrand, b.subStrand),
+    );
   }, [apiDesigns, buildStaticDesigns, grade, filterSubject]);
 
   // Never offer a sub-strand that would create an empty LEARNING EXPERIENCES
@@ -247,9 +251,9 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
     return [...map.entries()]
       .map(([strand, items]) => ({
         strand,
-        items: [...items].sort((a, b) => a.subStrand.localeCompare(b.subStrand)),
+        items: [...items].sort((a, b) => curriculumOrder(a.subStrand, b.subStrand)),
       }))
-      .sort((a, b) => a.strand.localeCompare(b.strand));
+      .sort((a, b) => curriculumOrder(a.strand, b.strand));
   }, [designs]);
 
   useEffect(() => { setSelectedKeys(new Set()); }, [filterStream, filterSubject, filterTerm]);
