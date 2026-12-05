@@ -4,7 +4,7 @@ import { BookOpen, Pencil, Trash2, Save, X, CalendarRange, Check, Printer } from
 import { api, ApiError } from '../lib/api';
 import type { AppCtx } from '../lib/context';
 import type { KicdDesign, LessonPlan, SchemeRow } from '../lib/types';
-import { STREAMS, subjectsForStream, PRIMARY_SUBJECTS, JSS_SUBJECTS } from '../lib/curriculum';
+import { STREAMS, subjectsForStream, PRIMARY_SUBJECTS, JSS_SUBJECTS, PRE_PRIMARY_SUBJECTS, curriculumGradeFor } from '../lib/curriculum';
 import { escapeHtml, printDocument, textHtml } from '../lib/print';
 import {
   Panel, PageHeader, selectCls, labelCls, btnPrimary, btnGhost,
@@ -27,15 +27,15 @@ interface Draft {
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
-const gradeOf = (stream: string) => stream.split(' ').slice(0, 2).join(' ');
+const gradeOf = (stream: string) => curriculumGradeFor(stream);
 
 const SUBJECT_LABELS: Record<string, string> = Object.fromEntries(
-  [...PRIMARY_SUBJECTS, ...JSS_SUBJECTS].map((s) => [s.id, s.name]),
+  [...PRE_PRIMARY_SUBJECTS, ...PRIMARY_SUBJECTS, ...JSS_SUBJECTS].map((s) => [s.id, s.name]),
 );
 
 const subjectList = (stream: string) => {
   const list = subjectsForStream(stream);
-  return list.length ? list : [...PRIMARY_SUBJECTS, ...JSS_SUBJECTS];
+  return list.length ? list : [...PRE_PRIMARY_SUBJECTS, ...PRIMARY_SUBJECTS, ...JSS_SUBJECTS];
 };
 
 /**

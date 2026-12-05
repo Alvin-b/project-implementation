@@ -1683,6 +1683,8 @@ const schemeSubjectAliases = (id) => {
   out.add(`${bare}_p`);
   const map = {
     math: ["math_p", "mathematics"],
+    math_pp: ["math_p", "math", "mathematics", "mathematical_activities"],
+    lang_pp: ["eng_p", "eng", "english", "english_activities", "language_activities"],
     mathematics: ["math_p", "math"],
     eng: ["eng_p", "english", "english_activities"],
     english: ["eng_p", "eng", "english_activities"],
@@ -1690,8 +1692,11 @@ const schemeSubjectAliases = (id) => {
     kiswahili: ["kis_p", "kis", "ksl"],
     ksl: ["kis_p", "kiswahili"],
     env: ["env_p", "environmental", "environmental_activities"],
+    env_pp: ["env_p", "environmental", "environmental_activities"],
     crt: ["crt_p", "arts", "creative", "creative_arts"],
+    psy_pp: ["crt_p", "arts", "creative", "creative_arts", "psychomotor_creative"],
     rel: ["rel_p", "reled", "cre", "religious"],
+    rel_pp: ["rel_p", "reled", "cre", "religious", "religious_education"],
     religious: ["rel_p", "reled", "cre"],
     agri: ["agriculture", "agriculture_nutrition"],
     isci: ["integrated_science"],
@@ -2989,17 +2994,22 @@ function designToJson(r) {
 var SUBJECT_ID_ALIASES = {
   math: ["math_p", "mathematics"],
   mathematics: ["math", "math_p"],
+  math_pp: ["math_p", "math", "mathematics", "mathematical_activities"],
+  lang_pp: ["eng_p", "eng", "english", "english_activities", "language_activities"],
   english: ["eng_p", "eng", "english_activities"],
   eng: ["eng_p", "english"],
   kiswahili: ["kis_p", "kis", "ksl"],
   kis: ["kis_p", "kiswahili", "ksl"],
   ksl: ["kis_p", "kiswahili"],
   environmental: ["env_p", "environmental_activities"],
+  env_pp: ["env_p", "environmental", "environmental_activities"],
   cre: ["rel_p", "reled", "religious_education"],
   rel: ["rel_p", "cre", "reled"],
   religious: ["rel_p", "cre", "reled"],
   re: ["rel_p", "cre", "reled"],
+  rel_pp: ["rel_p", "cre", "reled", "religious", "religious_education"],
   creative: ["crt_p", "arts", "creative_arts"],
+  psy_pp: ["crt_p", "arts", "creative", "creative_arts", "psychomotor_creative"],
   arts: ["crt_p", "creative"],
   isci: ["integrated_science"],
   sost: ["social_studies", "social"],
@@ -3019,8 +3029,12 @@ async function listKicd(env, access, q) {
     binds.push(q.get("level"));
   }
   if (q.get("grade")) {
+    const rawGrade = String(q.get("grade") || "").trim();
+    const pp = rawGrade.match(/^(?:PP\s*|Pre[- ]?Primary\s*)([12])(?:\s|$)/i);
+    const gradeMatch = rawGrade.match(/^Grade\s*(\d+)/i);
+    const normalizedGrade = pp ? `Pre-Primary ${pp[1]}` : gradeMatch ? `Grade ${gradeMatch[1]}` : rawGrade;
     clauses.push("grade = ?");
-    binds.push(q.get("grade"));
+    binds.push(normalizedGrade);
   }
   if (q.get("subject")) {
     const subj = String(q.get("subject")).trim();

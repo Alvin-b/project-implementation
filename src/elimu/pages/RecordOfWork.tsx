@@ -4,7 +4,7 @@ import { Calendar, Edit, Trash2, Printer, Save, X, Link2 } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import type { AppCtx } from '../lib/context';
 import type { KicdDesign, SchemeRow } from '../lib/types';
-import { STREAMS, subjectsForStream, PRIMARY_SUBJECTS, JSS_SUBJECTS } from '../lib/curriculum';
+import { STREAMS, subjectsForStream, PRIMARY_SUBJECTS, JSS_SUBJECTS, PRE_PRIMARY_SUBJECTS, curriculumGradeFor } from '../lib/curriculum';
 import { escapeHtml, printDocument, textHtml } from '../lib/print';
 import { selectCls, labelCls, btnPrimary, btnGhost, Panel, PageHeader, EmptyState, ErrorNote, Loading } from '../components/ui';
 
@@ -55,7 +55,7 @@ interface BookRow {
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
-const gradeOf = (stream: string) => stream.split(' ').slice(0, 2).join(' ');
+const gradeOf = (stream: string) => curriculumGradeFor(stream);
 const termLabel = (term: string) => term.replace(/\s+\d{4}$/, '').toUpperCase();
 const defaultTerm = () => `Term ${Math.min(3, Math.floor(new Date().getMonth() / 3) + 1)} ${new Date().getFullYear()}`;
 const displayDate = (value: string) => {
@@ -64,12 +64,12 @@ const displayDate = (value: string) => {
 };
 
 const SUBJECT_LABELS: Record<string, string> = Object.fromEntries(
-  [...PRIMARY_SUBJECTS, ...JSS_SUBJECTS].map((s) => [s.id, s.name]),
+  [...PRE_PRIMARY_SUBJECTS, ...PRIMARY_SUBJECTS, ...JSS_SUBJECTS].map((s) => [s.id, s.name]),
 );
 
 const subjectList = (stream: string) => {
   const list = subjectsForStream(stream);
-  return list.length ? list : [...PRIMARY_SUBJECTS, ...JSS_SUBJECTS];
+  return list.length ? list : [...PRE_PRIMARY_SUBJECTS, ...PRIMARY_SUBJECTS, ...JSS_SUBJECTS];
 };
 
 const cell = 'border border-slate-700 px-2 py-2 align-top text-[10px] leading-snug';

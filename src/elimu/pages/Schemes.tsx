@@ -6,7 +6,7 @@ import {
 import { api, ApiError } from '../lib/api';
 import type { AppCtx } from '../lib/context';
 import type { KicdDesign, SchemeRow } from '../lib/types';
-import { STREAMS, subjectsForStream, SUBJECT_BY_ID } from '../lib/curriculum';
+import { STREAMS, subjectsForStream, SUBJECT_BY_ID, curriculumGradeFor } from '../lib/curriculum';
 import {
   Panel, PageHeader, inputCls, selectCls, labelCls, btnPrimary, btnGhost,
   EmptyState, ErrorNote, Badge, Modal, Loading,
@@ -19,7 +19,7 @@ const defaultTerm = () => {
 
 const termLabel = (term: string) => term.replace(/\s+\d{4}$/, '').toUpperCase();
 
-const gradeOf = (stream: string) => stream.split(' ').slice(0, 2).join(' ');
+const gradeOf = (stream: string) => curriculumGradeFor(stream);
 const normGrade = (g: string) => String(g || '').replace(/Grade\s*/i, 'Grade ').trim();
 const canonicalStrand = (s: string) => {
   const label = String(s || '').trim().replace(/\s+/g, ' ');
@@ -130,13 +130,18 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
     const map: Record<string, string[]> = {
       math: ['math_p', 'mathematics'],
       mathematics: ['math_p', 'math'],
+      math_pp: ['math_p', 'mathematics', 'mathematical_activities'],
+      lang_pp: ['eng_p', 'english', 'english_activities', 'language_activities'],
       eng: ['eng_p', 'english', 'english_activities'],
       english: ['eng_p', 'eng', 'english_activities'],
       kis: ['kis_p', 'kiswahili', 'ksl'],
       kiswahili: ['kis_p', 'kis', 'ksl'],
       env: ['env_p', 'environmental', 'environmental_activities'],
+      env_pp: ['env_p', 'environmental', 'environmental_activities'],
       crt: ['crt_p', 'arts', 'creative', 'creative_arts'],
+      psy_pp: ['crt_p', 'arts', 'creative', 'creative_arts'],
       rel: ['rel_p', 'reled', 'cre', 'religious'],
+      rel_pp: ['rel_p', 'reled', 'cre', 'religious', 'religious_education'],
       religious: ['rel_p', 'reled', 'cre'],
     };
     for (const key of [raw, bare]) for (const alt of map[key] || []) out.add(alt);

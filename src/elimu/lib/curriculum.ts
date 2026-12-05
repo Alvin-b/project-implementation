@@ -3,8 +3,16 @@ export interface Subject {
   id: string;
   name: string;
   code: string;
-  level: 'Primary' | 'JSS';
+  level: 'Pre-Primary' | 'Primary' | 'JSS';
 }
+
+export const PRE_PRIMARY_SUBJECTS: Subject[] = [
+  { id: 'lang_pp', name: 'Language Activities', code: 'PPA001', level: 'Pre-Primary' },
+  { id: 'math_pp', name: 'Mathematical Activities', code: 'PPA002', level: 'Pre-Primary' },
+  { id: 'env_pp', name: 'Environmental Activities', code: 'PPA003', level: 'Pre-Primary' },
+  { id: 'psy_pp', name: 'Psychomotor & Creative Activities', code: 'PPA004', level: 'Pre-Primary' },
+  { id: 'rel_pp', name: 'Religious Education Activities', code: 'PPA005', level: 'Pre-Primary' },
+];
 
 export const PRIMARY_SUBJECTS: Subject[] = [
   { id: 'math_p', name: 'Mathematics', code: 'MAT001', level: 'Primary' },
@@ -28,17 +36,29 @@ export const JSS_SUBJECTS: Subject[] = [
 ];
 
 export const STREAMS = [
+  'PP1 Alpha', 'PP2 Beta',
   'Grade 1 Alpha', 'Grade 2 Beta', 'Grade 3 Gamma',
   'Grade 4 Delta', 'Grade 5 Epsilon', 'Grade 6 Zeta',
   'Grade 7 Eta', 'Grade 8 Theta', 'Grade 9 Iota',
 ] as const;
 
 export const GRADES = [
+  'Pre-Primary 1', 'Pre-Primary 2',
   'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5',
   'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9',
 ] as const;
 
 export const PRIMARY_GRADES = ['Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6'];
+
+export const PRE_PRIMARY_GRADES = ['Pre-Primary 1', 'Pre-Primary 2'];
+
+export function curriculumGradeFor(value: string): string {
+  const text = String(value || '').trim();
+  const pp = text.match(/^PP\s*([12])(?:\s|$)/i) || text.match(/^Pre[- ]?Primary\s*([12])(?:\s|$)/i);
+  if (pp) return `Pre-Primary ${pp[1]}`;
+  const grade = text.match(/^Grade\s*(\d+)/i);
+  return grade ? `Grade ${grade[1]}` : text;
+}
 
 export const GRADE_MILESTONES: Record<string, { stage: string; assessment: string; focus: string }> = {
   'Grade 1': { stage: 'Lower Primary', assessment: 'Formative Qualitative Assessment', focus: 'Foundational Literacy, Numeracy & Social Skills' },
@@ -53,12 +73,13 @@ export const GRADE_MILESTONES: Record<string, { stage: string; assessment: strin
 };
 
 export function subjectsForGrade(gradeLevel: string): Subject[] {
-  return PRIMARY_GRADES.includes(gradeLevel) ? PRIMARY_SUBJECTS : JSS_SUBJECTS;
+  const grade = curriculumGradeFor(gradeLevel);
+  if (PRE_PRIMARY_GRADES.includes(grade)) return PRE_PRIMARY_SUBJECTS;
+  return PRIMARY_GRADES.includes(grade) ? PRIMARY_SUBJECTS : JSS_SUBJECTS;
 }
 
 export function subjectsForStream(stream: string): Subject[] {
-  const grade = stream.split(' ').slice(0, 2).join(' ');
-  return subjectsForGrade(grade);
+  return subjectsForGrade(curriculumGradeFor(stream));
 }
 
 /** KNEC competency rubric bands: EE / ME / AE / BE -> 4 / 3 / 2 / 1 points. */
@@ -77,7 +98,7 @@ export const RUBRIC_LABELS: Record<string, string> = {
 };
 
 export function gradeLevelForStream(stream: string): string {
-  return stream.split(' ').slice(0, 2).join(' ');
+  return curriculumGradeFor(stream);
 }
 
 /** Last 10 weekdays as ISO days (the current term register). */
@@ -118,4 +139,4 @@ export const PATHWAY_RULES: { id: string; name: string; subjects: string[]; blur
     blurb: 'Good creativity in Creative Arts and Sports activities.',
   },
 ];
-export const SUBJECT_BY_ID = Object.fromEntries([...PRIMARY_SUBJECTS, ...JSS_SUBJECTS].map(s => [s.id, s]));
+export const SUBJECT_BY_ID = Object.fromEntries([...PRE_PRIMARY_SUBJECTS, ...PRIMARY_SUBJECTS, ...JSS_SUBJECTS].map(s => [s.id, s]));
