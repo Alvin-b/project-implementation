@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { handleCbc, handleParentPublic } from "./cbc.server.js";
+import { teachingSlots } from "../../elimu/lib/scheme-schedule";
 /* Ported ElimuTrack API (originally a Cloudflare Worker over D1). env.DB is the Postgres shim in d1.server.ts. */
 // Rubric library rows were imported into the database once; the 770 KB seed is not shipped.
 var RUBRIC_SEED = [];
@@ -1954,9 +1955,11 @@ async function saveSchemeBulk(env, access, user, body) {
   if (!canTouchStream(access, stream)) {
     return err(403, "OUT_OF_SCOPE", "You can only write schemes for your assigned classes");
   }
-  const list = Array.isArray(body.rows) ? body.rows : [];
+  const generated = Array.isArray(body.rows) ? body.rows : [];
+  const repairRows = Array.isArray(body.repairRows) ? body.repairRows : [];
+  const list = [...generated, ...repairRows];
   if (!list.length) return err(400, "VALIDATION", "Choose at least one sub-strand to put in the scheme");
-  if (list.length > 200) return err(400, "VALIDATION", "Too many rows at once (maximum 200)");
+  if (list.length > 800) return err(400, "VALIDATION", "Too many rows at once (maximum 800)");
   const existing = await env.DB.prepare(
     "SELECT id, week, lesson, strand, sub_strand, outcomes, experiences, inquiry FROM scheme_rows WHERE tenant_id = ? AND stream = ? AND subject_id = ? AND term = ?"
   ).bind(access.tenant.id, stream, subjectId, term).all();
@@ -1964,7 +1967,26 @@ async function saveSchemeBulk(env, access, user, body) {
     const s = String(strand || "").trim().replace(/\s+/g, " ").toLowerCase();
     return `${s === "measurements" ? "measurement" : s}::${String(subStrand || "").trim().replace(/\s+/g, " ").toLowerCase()}`;
   };
-  const used = new Set((existing.results || []).map((r) => `${r.week}:${r.lesson}`));
+  const used = new Set((existing.results || []).map((r) => `${r.week}:${r.lesson || 1}`));
+  if (body.calendar) {
+    const calendar = body.calendar;
+    if (!Array.isArray(calendar.breakWeeks) || calendar.breakWeeks.some((w) => !Number.isInteger(w) || w < 1 || w > 40)) {
+      return err(400, "VALIDATION", "Invalid break weeks");
+    }
+    const allowed = new Set(teachingSlots(calendar).map((s) => `${s.week}:${s.lesson}`));
+    if (!allowed.size || generated.some((r) => !allowed.has(`${r.week}:${r.lesson}`))) {
+      return err(400, "TERM_OVERFLOW", "All generated lessons must fit inside the teaching window and outside breaks");
+    }
+    const proposed = new Set();
+    for (const r of generated) {
+      const slot = `${r.week}:${r.lesson}`;
+      if (used.has(slot) || proposed.has(slot)) return err(409, "DUPLICATE_LESSON", "A teaching slot is now occupied. Reload the scheme and generate again.");
+      proposed.add(slot);
+    }
+    if (repairRows.some((r) => !(existing.results || []).some((old) => keyOf(old.strand, old.sub_strand) === keyOf(r.strand, r.subStrand)))) {
+      return err(400, "VALIDATION", "Only existing curriculum rows can be repaired");
+    }
+  }
   // Rows created before the curriculum merge can have a WK/LSN and sub-strand
   // but no content. Remember them so a regeneration can repair those rows
   // instead of leaving the blank cells in place.
@@ -3755,7 +3777,9 @@ async function handleApi(request, env, user) {
     "whatsapp",
     "reportcards",
     "broadsheet",
-    "progress"
+    "progress",
+    "cbc",
+    "welfare"
   ];
   const required = path === "/api/learners" ? null : SERVICE_BY_PATH[path];
   if (access.role === "teacher") {

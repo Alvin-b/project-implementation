@@ -138,6 +138,8 @@ export const SERVICES: ServiceDef[] = [
   { id: 'timetable', label: 'Timetable', hint: 'Weekly lesson timetable' },
   { id: 'recordwork', label: 'Record of Work', hint: 'What was actually taught' },
   { id: 'progress', label: 'Learner Progress', hint: 'Progress records for each learner' },
+  { id: 'cbc', label: 'CBC Records', hint: 'Competencies, values, portfolios, SBA, CSL and parent access' },
+  { id: 'welfare', label: 'Welfare & Textbooks', hint: 'Discipline, health, feeding and textbook issuing' },
   { id: 'kicd', label: 'KICD Designs', hint: 'Regular & SNE curriculum design library' },
 ];
 

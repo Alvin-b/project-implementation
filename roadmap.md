@@ -1,4 +1,6 @@
 # Roadmap — CBC additions
+- [ ] Correct curriculum sequence in scheme selection and generation
+- [ ] Fit selected scheme content to the term's free teaching slots, with editable lesson allocations and break positions
 - [ ] Core competencies & values (on report card)
 - [ ] Learner portfolios (file evidence)
 - [ ] KNEC SBA (KPSEA/KJSEA) tasks + CSV export

@@ -40,12 +40,13 @@ export const STREAMS = [
   'Grade 1 Alpha', 'Grade 2 Beta', 'Grade 3 Gamma',
   'Grade 4 Delta', 'Grade 5 Epsilon', 'Grade 6 Zeta',
   'Grade 7 Eta', 'Grade 8 Theta', 'Grade 9 Iota',
+  'Grade 10 Alpha', 'Grade 11 Beta', 'Grade 12 Gamma',
 ] as const;
 
 export const GRADES = [
   'Pre-Primary 1', 'Pre-Primary 2',
   'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5',
-  'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9',
+  'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12',
 ] as const;
 
 export const PRIMARY_GRADES = ['Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6'];
@@ -75,6 +76,8 @@ export const GRADE_MILESTONES: Record<string, { stage: string; assessment: strin
 export function subjectsForGrade(gradeLevel: string): Subject[] {
   const grade = curriculumGradeFor(gradeLevel);
   if (PRE_PRIMARY_GRADES.includes(grade)) return PRE_PRIMARY_SUBJECTS;
+  // Senior combinations are recorded per learner in Senior Pathways, not guessed from the junior-school list.
+  if (/^Grade (10|11|12)$/.test(grade)) return [];
   return PRIMARY_GRADES.includes(grade) ? PRIMARY_SUBJECTS : JSS_SUBJECTS;
 }
 

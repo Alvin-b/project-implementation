@@ -4,6 +4,8 @@ import {
   CalendarRange, Plus, Pencil, Trash2, BookOpen, FileText, Check, Sparkles, Download, Printer,
 } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
+import { Button } from '@/components/ui/button';
+import { fitLessonCounts, orderCurriculum, parseBreakWeeks, teachingSlots } from '../lib/scheme-schedule';
 import type { AppCtx } from '../lib/context';
 import type { KicdDesign, SchemeRow } from '../lib/types';
 import { STREAMS, subjectsForStream, SUBJECT_BY_ID, curriculumGradeFor, recommendedLessonsPerWeek } from '../lib/curriculum';
@@ -70,7 +72,10 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
   const [filterTerm, setFilterTerm] = useState(defaultTerm());
   const [lessonsPerWeek, setLessonsPerWeek] = useState(1);
   const [termWeeks, setTermWeeks] = useState(13);
-  const [breakWeeks, setBreakWeeks] = useState(0);
+  const [breakText, setBreakText] = useState('');
+  const [firstLesson, setFirstLesson] = useState(1);
+  const [lastLesson, setLastLesson] = useState(5);
+  const [allocatedCounts, setAllocatedCounts] = useState<Record<string, number>>({});
   const [startWeek, setStartWeek] = useState(1);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [generating, setGenerating] = useState(false);
@@ -125,7 +130,10 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
   useEffect(() => {
     setLessonsPerWeek(recommendedLessons ?? 1);
     setTermWeeks(13);
-    setBreakWeeks(0);
+    setBreakText('');
+    setFirstLesson(1);
+    setLastLesson(recommendedLessons ?? 1);
+    setAllocatedCounts({});
     setStartWeek(1);
   }, [filterStream, filterSubject, recommendedLessons]);
 
@@ -201,6 +209,7 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
         versionDate: String(r?.version_date || r?.versionDate || ''),
         lastCheckedAt: String(r?.last_checked_at || r?.lastCheckedAt || ''),
         suggestedLessons: r?.suggested_lessons == null ? null : Number(r.suggested_lessons),
+        pageStart: r?.page_start == null ? null : Number(r.page_start),
       }));
   }, [staticCurriculum]);
 
@@ -231,9 +240,8 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
       // "Mass" record. Keep the record with the most curriculum detail.
       if (!existing || detailScore(d) > detailScore(existing)) map.set(key, d);
     }
-    return [...map.values()].sort((a, b) =>
-      curriculumOrder(a.strand, b.strand) || curriculumOrder(a.subStrand, b.subStrand),
-    );
+    const sourcePositions = new Map(buildStaticDesigns(grade, filterSubject).map((d) => [designKey(d), d.pageStart]));
+    return orderCurriculum([...map.values()].map((d) => ({ ...d, pageStart: sourcePositions.get(designKey(d)) ?? d.pageStart })), filterSubject);
   }, [apiDesigns, buildStaticDesigns, grade, filterSubject]);
 
   // Never offer a sub-strand that would create an empty LEARNING EXPERIENCES
@@ -246,14 +254,13 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
     const map = new Map<string, KicdDesign[]>();
     for (const d of designs) {
       if (!map.has(d.strand)) map.set(d.strand, []);
-      map.get(d.strand)!.push(d);
+      map.get(d.strand)?.push(d);
     }
     return [...map.entries()]
       .map(([strand, items]) => ({
         strand,
-        items: [...items].sort((a, b) => curriculumOrder(a.subStrand, b.subStrand)),
-      }))
-      .sort((a, b) => curriculumOrder(a.strand, b.strand));
+        items,
+      }));
   }, [designs]);
 
   useEffect(() => { setSelectedKeys(new Set()); }, [filterStream, filterSubject, filterTerm]);
@@ -263,38 +270,42 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
     [designs, selectedKeys],
   );
 
-  const lessonCount = (d: KicdDesign) =>
-    Math.max(1, Math.min(20, Number(d.suggestedLessons) || 1));
-
-  const totalLessons = useMemo(
-    () => selectedDesigns.reduce((n, d) => n + lessonCount(d), 0),
-    [selectedDesigns],
-  );
-  const teachingWeeks = Math.max(0, termWeeks - breakWeeks);
-  const availableLessons = teachingWeeks * lessonsPerWeek;
-  const lastWeek = startWeek + Math.max(0, teachingWeeks - 1);
-
+  const suggestedCount = (d: KicdDesign) => Math.max(1, Math.round(Number(d.suggestedLessons) || 1));
+  const lessonCount = (d: KicdDesign) => allocatedCounts[designKey(d)] ?? suggestedCount(d);
   const visible = useMemo(
     () => rows.filter((r) => r.stream === filterStream && r.subjectId === filterSubject && r.term === filterTerm),
     [rows, filterStream, filterSubject, filterTerm],
   );
-  const occupiedLessons = visible.filter((r) => r.week >= startWeek && r.week <= lastWeek).length;
-  const availableForNew = Math.max(0, availableLessons - occupiedLessons);
-
-  const existingKeys = useMemo(
-    () => new Set(visible.map((r) => `${r.strand}::${r.subStrand}`)),
-    [visible],
-  );
-  const rowHasDetail = (r: SchemeRow) =>
-    [r.outcomes, r.experiences, r.inquiry].some((value) => String(value || '').trim().length > 0);
-  const existingFilledKeys = useMemo(
-    () => new Set(visible.filter(rowHasDetail).map((r) => `${r.strand}::${r.subStrand}`)),
-    [visible],
-  );
-  const existingBlankKeys = useMemo(
-    () => new Set(visible.filter((r) => !rowHasDetail(r)).map((r) => `${r.strand}::${r.subStrand}`)),
-    [visible],
-  );
+  const existingKeys = new Set(visible.map(designKey));
+  const rowHasDetail = (r: SchemeRow) => [r.outcomes, r.experiences, r.inquiry].some((v) => String(v || '').trim());
+  const existingFilledKeys = new Set(visible.filter(rowHasDetail).map(designKey));
+  const existingBlankKeys = new Set(visible.filter((r) => !rowHasDetail(r)).map(designKey));
+  const newDesigns = selectedDesigns.filter((d) => !existingFilledKeys.has(designKey(d)) && !existingBlankKeys.has(designKey(d)));
+  const repairDesigns = selectedDesigns.filter((d) => !existingFilledKeys.has(designKey(d)) && existingBlankKeys.has(designKey(d)));
+  const totalLessons = newDesigns.reduce((n, d) => n + lessonCount(d), 0);
+  const lastWeek = Math.min(40, startWeek + termWeeks - 1);
+  const breakWeeks = parseBreakWeeks(breakText);
+  const calendar = { startWeek, endWeek: lastWeek, firstLesson, lastLesson, lessonsPerWeek, breakWeeks: breakWeeks ?? [] };
+  const allSlots = teachingSlots(calendar);
+  const freeSlots = teachingSlots(calendar, visible.map((r) => ({ week: r.week, lesson: r.lesson || 1 })));
+  const availableLessons = allSlots.length;
+  const availableForNew = breakWeeks === null ? 0 : freeSlots.length;
+  const occupiedLessons = availableLessons - freeSlots.length;
+  const teachingWeeks = new Set(allSlots.map((s) => s.week)).size;
+  const calendarError = breakWeeks === null ? 'Enter break week numbers or ranges, such as 8 or 8-9.' :
+    !allSlots.length ? 'The teaching window has no lessons. Check the start, end and breaks.' : '';
+  let previewCursor = 0;
+  const placements = newDesigns.map((d) => {
+    const count = lessonCount(d);
+    const slots = freeSlots.slice(previewCursor, previewCursor + count);
+    previewCursor += count;
+    return { design: d, count, slots, overflow: count - slots.length };
+  });
+  const fitToTerm = () => {
+    const counts = fitLessonCounts(newDesigns.map(suggestedCount), availableForNew);
+    if (!counts) { ctx.toast('There must be at least one free lesson for every selected sub-strand.', 'err'); return; }
+    setAllocatedCounts(Object.fromEntries(newDesigns.map((d, i) => [designKey(d), counts[i]])));
+  };
 
   const toggleGroup = (group: { strand: string; items: KicdDesign[] }) => {
     const keys = group.items.map(designKey);
@@ -333,44 +344,23 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
       ctx.toast('Select at least one strand or sub-strand first');
       return;
     }
-    const newDesigns = selectedDesigns.filter((d) => !existingFilledKeys.has(designKey(d)));
-    if (!newDesigns.length) {
-      ctx.toast('The selected sub-strands are already in this scheme');
-      return;
-    }
-    const rowsToCreate: Array<Record<string, string | number>> = [];
-    let week = Math.max(1, startWeek);
-    let lesson = 1;
-    let overflow = false;
-    for (const d of newDesigns) {
-      const count = lessonCount(d);
-      for (let i = 0; i < count; i++) {
-        if (week > lastWeek || week > 40) { overflow = true; break; }
-        rowsToCreate.push({
-          week,
-          lesson,
-          strand: d.strand,
-          subStrand: d.subStrand,
-          outcomes: groupedOutcomes(d),
-          experiences: groupedExperiences(d),
-          inquiry: (d.inquiry || []).filter(Boolean).join('\n'),
-          resources: (d.resources || []).filter(Boolean).join(', '),
-          assessment: (d.assessment || []).filter(Boolean).join(', '),
-          remarks: '',
-        });
-        lesson += 1;
-        if (lesson > lessonsPerWeek) { lesson = 1; week += 1; }
-      }
-      if (overflow) break;
+    if (calendarError) { ctx.toast(calendarError, 'err'); return; }
+    if (!newDesigns.length && !repairDesigns.length) {
+      ctx.toast('The selected sub-strands are already in this scheme'); return;
     }
     if (totalLessons > availableForNew) {
-      ctx.toast(`The selected content needs ${totalLessons} lessons, but only ${availableForNew} free lessons remain in this teaching window. Reduce the scope or increase the teaching weeks.`);
-      return;
+      ctx.toast(`${totalLessons - availableForNew} lessons do not fit. Adjust allocated lessons or use Fit to term.`, 'err'); return;
     }
-    if (!rowsToCreate.length) {
-      ctx.toast('No free weeks left from the selected start week');
-      return;
-    }
+    const contentFor = (d) => ({
+      strand: d.strand, subStrand: d.subStrand, outcomes: groupedOutcomes(d), experiences: groupedExperiences(d),
+      inquiry: (d.inquiry || []).filter(Boolean).join('\n'), resources: (d.resources || []).filter(Boolean).join(', '),
+      assessment: (d.assessment || []).filter(Boolean).join(', '), remarks: '',
+    });
+    const rowsToCreate = placements.flatMap(({ design, slots }) => slots.map((slot) => ({ ...slot, ...contentFor(design) })));
+    const repairRows = repairDesigns.flatMap((d) => {
+      const existing = visible.find((r) => designKey(r) === designKey(d) && !rowHasDetail(r));
+      return existing ? [{ week: existing.week, lesson: existing.lesson || 1, ...contentFor(d) }] : [];
+    });
     setGenerating(true);
     setError('');
     try {
@@ -379,13 +369,15 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
         subjectId: filterSubject,
         term: filterTerm,
         rows: rowsToCreate,
+        repairRows,
+        calendar,
       });
       const parts: string[] = [];
       if (res.created) parts.push(`${res.created} lesson${res.created === 1 ? '' : 's'} added`);
       if (res.repaired) parts.push(`${res.repaired} existing blank row${res.repaired === 1 ? '' : 's'} filled`);
       if (!parts.length) parts.push('Nothing new to add');
       if (res.skipped) parts.push(`${res.skipped} occupied slot${res.skipped === 1 ? '' : 's'} skipped`);
-      if (overflow) parts.push('some content did not fit before week 40');
+
       ctx.toast(parts.join(' · '));
       setSelectedKeys(new Set());
       await load();
@@ -547,9 +539,9 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
         sub="Choose the class, learning area and term, then select the strands you will cover"
         icon={<CalendarRange className="w-5 h-5" />}
         actions={
-          <button className={btnGhost} onClick={openNew}>
+          <Button className={btnGhost} onClick={openNew}>
             <Plus className="w-4 h-4" /> Add one row manually
-          </button>
+          </Button>
         }
       />
 
@@ -603,21 +595,21 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
               id="sc-lpw"
               className={selectCls}
               value={lessonsPerWeek}
-              onChange={(e) => setLessonsPerWeek(Number(e.target.value))}
+              onChange={(e) => { const n = Number(e.target.value); setLessonsPerWeek(n); setFirstLesson(Math.min(firstLesson, n)); setLastLesson(n); }}
             >
-              {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
+              {Array.from({ length: 20 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
             <p className="mt-1 text-[10px] text-slate-500">
               {recommendedLessons ? `KICD recommends ${recommendedLessons} for ${grade} ${subjectName(filterSubject)}` : 'No verified KICD default for this learning area; choose your timetable value.'}
             </p>
           </div>
           <div>
-            <label className={labelCls} htmlFor="sc-weeks">Teaching weeks</label>
+            <label className={labelCls} htmlFor="sc-weeks">Term length (weeks)</label>
             <input id="sc-weeks" type="number" min={1} max={40} className={inputCls} value={termWeeks} onChange={(e) => setTermWeeks(Math.max(1, Math.min(40, Number(e.target.value) || 1)))} />
           </div>
           <div>
-            <label className={labelCls} htmlFor="sc-break-weeks">Break weeks</label>
-            <input id="sc-break-weeks" type="number" min={0} max={termWeeks - 1} className={inputCls} value={breakWeeks} onChange={(e) => setBreakWeeks(Math.max(0, Math.min(Math.max(0, termWeeks - 1), Number(e.target.value) || 0)))} />
+            <label className={labelCls} htmlFor="sc-break-weeks">Break week positions</label>
+            <input id="sc-break-weeks" className={inputCls} value={breakText} placeholder="e.g. 8, 12-13" onChange={(e) => setBreakText(e.target.value)} />
           </div>
           <div>
             <label className={labelCls} htmlFor="sc-start">Start week</label>
@@ -632,11 +624,16 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
             />
           </div>
         </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div><label className={labelCls} htmlFor="sc-first-lesson">First teaching lesson</label><input id="sc-first-lesson" type="number" min={1} max={lessonsPerWeek} className={inputCls} value={firstLesson} onChange={(e) => setFirstLesson(Math.max(1, Math.min(lessonsPerWeek, Number(e.target.value) || 1)))} /></div>
+          <div><label className={labelCls} htmlFor="sc-last-lesson">Last lesson in Week {lastWeek}</label><input id="sc-last-lesson" type="number" min={1} max={lessonsPerWeek} className={inputCls} value={lastLesson} onChange={(e) => setLastLesson(Math.max(1, Math.min(lessonsPerWeek, Number(e.target.value) || 1)))} /></div>
+        </div>
+        {calendarError && <ErrorNote message={calendarError} />}
         <p className="mt-3 text-[11px] text-slate-500">
-          Weekly allocation is prefilled from the verified KICD timetable where available, but you can override it for your school. Break weeks are removed from capacity; selected content must fit before it can be generated.
+          Weekly allocation is prefilled from the verified KICD timetable where available, but you can override it for your school. The initial term length is 13 weeks; set your school's actual term window. Breaks reserve their week positions.
         </p>
         <div className={`mt-3 rounded-xl border px-3 py-2 text-xs ${totalLessons > availableForNew ? 'border-rose-500/40 bg-rose-500/10 text-rose-200' : 'border-emerald-500/30 bg-emerald-500/5 text-emerald-200'}`}>
-          <strong>{availableForNew}</strong> free lessons ({teachingWeeks} teaching weeks × {lessonsPerWeek}; {occupiedLessons} already occupied) · <strong>{totalLessons}</strong> selected · {totalLessons > availableForNew ? `${totalLessons - availableForNew} lessons over capacity` : `${availableForNew - totalLessons} lessons remaining`} · ending by Week {lastWeek}
+          <strong>{availableForNew}</strong> free lessons ({teachingWeeks} teaching weeks; {occupiedLessons} already occupied) · <strong>{totalLessons}</strong> selected · {totalLessons > availableForNew ? `${totalLessons - availableForNew} lessons over capacity` : `${availableForNew - totalLessons} lessons remaining`} · ending by Week {lastWeek}
         </div>
       </Panel>
 
@@ -662,15 +659,15 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
                 {strandGroups.length} strand{strandGroups.length === 1 ? '' : 's'} · {designs.length} sub-strand{designs.length === 1 ? '' : 's'} for {grade} · {subjectName(filterSubject)}
               </p>
               <div className="flex gap-2">
-                <button
+                <Button
                   className={btnGhost}
                   onClick={() => setSelectedKeys(new Set(designs.map(designKey)))}
                 >
                   Select all
-                </button>
-                <button className={btnGhost} onClick={() => setSelectedKeys(new Set())}>
+                </Button>
+                <Button className={btnGhost} onClick={() => setSelectedKeys(new Set())}>
                   Clear
-                </button>
+                </Button>
               </div>
             </div>
             {hiddenSkeletonCount > 0 && (
@@ -756,22 +753,27 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
                   </span>
                 )}
               </div>
-              {selectedDesigns.length > 0 && (
-                <div className="max-h-28 overflow-y-auto text-[10px] text-slate-400 sm:max-w-md">
-                  <p className="mb-1 font-semibold text-slate-300">Placement preview</p>
-                  {selectedDesigns.slice(0, 6).map((d) => <div key={designKey(d)}>{d.subStrand}: {lessonCount(d)} lesson{lessonCount(d) === 1 ? '' : 's'}</div>)}
-                  {selectedDesigns.length > 6 && <div>…and {selectedDesigns.length - 6} more</div>}
-                </div>
-              )}
-              <button
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={fitToTerm} disabled={!newDesigns.length || !!calendarError || availableForNew < newDesigns.length}>Fit to term</Button>
+                <Button variant="ghost" onClick={() => setAllocatedCounts({})} disabled={!Object.keys(allocatedCounts).length}>Reset suggested counts</Button>
+              </div>
+              <Button
                 className={btnPrimary}
                 onClick={() => void generateScheme()}
-                disabled={generating || selectedDesigns.length === 0 || totalLessons > availableForNew}
+                disabled={generating || loading || designsLoading || !!calendarError || selectedDesigns.length === 0 || totalLessons > availableForNew}
               >
                 <Sparkles className="w-4 h-4" />
                 {generating ? 'Building scheme…' : 'Generate scheme of work'}
-              </button>
+              </Button>
             </div>
+            {placements.length > 0 && <div className="space-y-3">
+              <h3 className="text-sm font-semibold">Lesson allocation</h3>
+              {placements.map(({ design: d, count, slots, overflow }) => <div key={designKey(d)} className="grid gap-2 border-b border-border py-3 sm:grid-cols-[1fr_100px_1fr]">
+                <div className="text-xs"><strong>{d.strand} / {d.subStrand}</strong><div className="text-muted-foreground">{suggestedCount(d)} suggested</div></div>
+                <div><label className={labelCls} htmlFor={`allocation-${d.id}`}>Allocated lessons</label><input id={`allocation-${d.id}`} type="number" min={1} max={800} className={inputCls} value={count} onChange={(e) => setAllocatedCounts({ ...allocatedCounts, [designKey(d)]: Math.max(1, Math.min(800, Math.round(Number(e.target.value) || 1))) })} /></div>
+                <div className="text-xs">{slots.length ? `Week ${slots[0].week} Lesson ${slots[0].lesson} – Week ${slots.at(-1).week} Lesson ${slots.at(-1).lesson}` : 'No free slot'}{overflow > 0 && <div className="text-destructive">{overflow} unallocated lessons</div>}</div>
+              </div>)}
+            </div>}
           </div>
         )}
       </Panel>
@@ -781,12 +783,12 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
         icon={<FileText className="w-4 h-4" />}
         right={visible.length > 0 ? (
           <div className="flex flex-wrap gap-2 no-print">
-            <button className={btnGhost} onClick={downloadScheme}>
+            <Button className={btnGhost} onClick={downloadScheme}>
               <Download className="w-3.5 h-3.5" /> Download Word
-            </button>
-            <button className={btnGhost} onClick={() => window.print()}>
+            </Button>
+            <Button className={btnGhost} onClick={() => window.print()}>
               <Printer className="w-3.5 h-3.5" /> Print / PDF
-            </button>
+            </Button>
           </div>
         ) : undefined}
       >
@@ -842,18 +844,18 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
                         <td className="border border-slate-700 px-2 py-2 whitespace-pre-line text-slate-300">{row.remarks}</td>
                         <td className="no-print border border-slate-700 px-2 py-2">
                           <div className="flex flex-col gap-1">
-                            <button className={btnGhost} onClick={() => prepareLessonPlan(row)} title="Prepare lesson plan">
+                            <Button className={btnGhost} onClick={() => prepareLessonPlan(row)} title="Prepare lesson plan">
                               <BookOpen className="w-3 h-3" /> {row.lessonPlanId ? 'Open plan' : 'Plan'}
-                            </button>
-                            <button className={btnGhost} onClick={() => recordLesson(row)} title="Record work">
+                            </Button>
+                            <Button className={btnGhost} onClick={() => recordLesson(row)} title="Record work">
                               <FileText className="w-3 h-3" /> {row.recordOfWorkId ? 'Edit R.O.W' : 'Record'}
-                            </button>
-                            <button className={btnGhost} onClick={() => openEdit(row)}>
+                            </Button>
+                            <Button className={btnGhost} onClick={() => openEdit(row)}>
                               <Pencil className="w-3 h-3" /> Edit
-                            </button>
-                            <button className={btnGhost} onClick={() => void remove(row)}>
+                            </Button>
+                            <Button className={btnGhost} onClick={() => void remove(row)}>
                               <Trash2 className="w-3 h-3" /> Delete
-                            </button>
+                            </Button>
                           </div>
                         </td>
                       </tr>
@@ -951,9 +953,9 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
               ))}
             </div>
 
-            <button className={`${btnPrimary} w-full justify-center`} onClick={() => void save()} disabled={saving}>
+            <Button className={`${btnPrimary} w-full justify-center`} onClick={() => void save()} disabled={saving}>
               <Check className="w-4 h-4" /> {saving ? 'Saving…' : draft.id ? 'Save changes' : 'Add to scheme'}
-            </button>
+            </Button>
           </div>
         )}
       </Modal>

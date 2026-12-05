@@ -87,7 +87,7 @@ export default function ReportCard({ ctx }: { ctx: AppCtx }) {
     ? Math.round((scored.reduce((a, s) => a + marksById[s.id].score, 0) / scored.length) * 10) / 10
     : null;
   const milestone = GRADE_MILESTONES[learner.gradeLevel];
-  const bestPathway = useMemo(() => {
+  const bestPathway = (() => {
     if (!scored.length) return null;
     return PATHWAY_RULES.map((rule) => {
       const matched = scored.filter((s) => rule.subjects.includes(s.id));
@@ -96,8 +96,7 @@ export default function ReportCard({ ctx }: { ctx: AppCtx }) {
         : 0;
       return { name: rule.name, match: Math.round(avg) };
     }).sort((a, b) => b.match - a.match)[0];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scored, marks]);
+  })();
 
   return (
     <div className="space-y-6 animate-fadeIn no-print-parent">
@@ -133,7 +132,7 @@ export default function ReportCard({ ctx }: { ctx: AppCtx }) {
           <div className="w-12 h-12 bg-gradient-to-tr from-indigo-600 to-violet-600 text-white font-bold text-xl rounded-2xl flex items-center justify-center mx-auto shadow-lg shadow-indigo-600/30">
             ET
           </div>
-          <h1 className="text-lg font-bold uppercase tracking-wider">ElimuTrack Academy Primary &amp; Junior Secondary</h1>
+          <h1 className="text-lg font-bold uppercase tracking-wider">{ctx.session.tenant?.name}</h1>
           <p className="text-xs print-muted text-slate-400">
             OFFICIAL COMPETENCY EVALUATION REPORT CARD — {learner.gradeLevel}
             {milestone ? ` · ${milestone.stage}` : ''}
