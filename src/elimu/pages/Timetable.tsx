@@ -5,7 +5,7 @@ import { api, ApiError } from '../lib/api';
 import type { AppCtx } from '../lib/context';
 import type { TimetableEntry } from '../lib/types';
 import { btnPrimary, btnGhost, PageHeader, ErrorNote } from '../components/ui';
-import { subjectsForStream } from '../lib/curriculum';
+import { GRADES, subjectsForStream } from '../lib/curriculum';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 const DAY_LABELS: Record<string, string> = {
@@ -20,7 +20,7 @@ export default function Timetable({ ctx }: { ctx: AppCtx }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [entries, setEntries] = useState<TimetableEntry[]>([]);
-  const allGradeOptions = ['Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9'];
+  const allGradeOptions = ['PP1', 'PP2', ...GRADES.filter((grade) => !grade.startsWith('Pre-Primary'))];
   const availableStreams = ctx.session.role === 'admin' 
     ? Array.from(new Set([...(ctx.session.streams || []), ...allGradeOptions]))
     : (ctx.session.streams && ctx.session.streams.length > 0 ? ctx.session.streams : allGradeOptions);

@@ -4,11 +4,10 @@ import { CreditCard, Wallet, Receipt, Smartphone, Settings, Plus } from 'lucide-
 import { api, ApiError, planSpec } from '../lib/api';
 import type { AppCtx } from '../lib/context';
 import type { Payment } from '../lib/types';
+import { GRADES } from '../lib/curriculum';
 import {
   Panel, PageHeader, inputCls, labelCls, btnPrimary, btnGhost, EmptyState, ErrorNote, Badge, StatCard,
 } from '../components/ui';
-
-const GRADES = ['Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9'];
 
 export default function Fees({ ctx }: { ctx: AppCtx }) {
   const [payments, setPayments] = useState<Payment[]>([]);

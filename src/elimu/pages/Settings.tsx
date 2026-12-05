@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { Settings as SettingsIcon, Save, Users, DollarSign, Plus, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import type { AppCtx } from '../lib/context';
+import { GRADES } from '../lib/curriculum';
 import { PageHeader, btnPrimary, btnGhost, inputCls, labelCls, ErrorNote } from '../components/ui';
 
 interface FeeConfig {
@@ -13,8 +14,6 @@ interface FeeConfig {
   dayFee: number;
   admissionFee: number;
 }
-
-const GRADES = ['Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9'];
 
 export default function Settings({ ctx }: { ctx: AppCtx }) {
   const [loading, setLoading] = useState(false);

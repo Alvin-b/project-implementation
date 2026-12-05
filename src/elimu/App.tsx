@@ -294,7 +294,7 @@ export default function App({ section, onNavigate }: { section: string; onNaviga
               className="bg-transparent font-semibold text-indigo-300 focus:outline-none cursor-pointer"
             >
               <option value="All Streams" className="bg-slate-900">
-                {isAdmin ? 'All Streams (Grades 1-9)' : 'All My Classes'}
+                {isAdmin ? 'All Streams (PP1-PP2 & Grades 1-9)' : 'All My Classes'}
               </option>
               {streamOptions.map((st) => (
                 <option key={st} value={st} className="bg-slate-900">{st}</option>
