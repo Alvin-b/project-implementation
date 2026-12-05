@@ -140,3 +140,28 @@ export const PATHWAY_RULES: { id: string; name: string; subjects: string[]; blur
   },
 ];
 export const SUBJECT_BY_ID = Object.fromEntries([...PRE_PRIMARY_SUBJECTS, ...PRIMARY_SUBJECTS, ...JSS_SUBJECTS].map(s => [s.id, s]));
+
+/**
+ * Verified weekly learning-area allocations from the published KICD/Ministry
+ * designs. Null means the current subject mapping does not have a verified
+ * allocation in the sources loaded for this app, so the teacher must choose.
+ */
+export const KICD_WEEKLY_LESSONS: Record<string, Record<string, number>> = {
+  'Pre-Primary 1': { lang_pp: 5, math_pp: 5, env_pp: 5, psy_pp: 8, rel_pp: 1 },
+  'Pre-Primary 2': { lang_pp: 5, math_pp: 5, env_pp: 5, psy_pp: 8, rel_pp: 1 },
+  'Grade 1': { eng_p: 3, kis_p: 3, math_p: 5, env_p: 5, rel_p: 3, crt_p: 8 },
+  'Grade 2': { eng_p: 3, kis_p: 3, math_p: 5, env_p: 5, rel_p: 3, crt_p: 8 },
+  'Grade 3': { eng_p: 3, kis_p: 3, math_p: 5, env_p: 5, rel_p: 3, crt_p: 8 },
+  // Upper-primary mapping: Creative Arts & Movement combines PHE, Art/Craft
+  // and Music in the current ElimuTrack subject model (5 + 2 + 1).
+  'Grade 4': { eng_p: 4, kis_p: 4, math_p: 5, env_p: 4, rel_p: 3, crt_p: 8 },
+  'Grade 5': { eng_p: 4, kis_p: 4, math_p: 5, env_p: 4, rel_p: 3, crt_p: 8 },
+  'Grade 6': { eng_p: 4, kis_p: 4, math_p: 5, env_p: 4, rel_p: 3, crt_p: 8 },
+  'Grade 7': { eng: 5, kis: 4, math: 5, isci: 4, sost: 3, agri: 3, ptech: 4, reled: 3 },
+  'Grade 8': { eng: 5, kis: 4, math: 5, isci: 4, sost: 3, agri: 3, ptech: 4, reled: 3 },
+  'Grade 9': { eng: 5, kis: 4, math: 5, isci: 4, sost: 3, agri: 3, ptech: 4, reled: 3 },
+};
+
+export function recommendedLessonsPerWeek(grade: string, subjectId: string): number | null {
+  return KICD_WEEKLY_LESSONS[curriculumGradeFor(grade)]?.[subjectId] ?? null;
+}

@@ -6,7 +6,7 @@ import {
 import { api, ApiError } from '../lib/api';
 import type { AppCtx } from '../lib/context';
 import type { KicdDesign, SchemeRow } from '../lib/types';
-import { STREAMS, subjectsForStream, SUBJECT_BY_ID, curriculumGradeFor } from '../lib/curriculum';
+import { STREAMS, subjectsForStream, SUBJECT_BY_ID, curriculumGradeFor, recommendedLessonsPerWeek } from '../lib/curriculum';
 import {
   Panel, PageHeader, inputCls, selectCls, labelCls, btnPrimary, btnGhost,
   EmptyState, ErrorNote, Badge, Modal, Loading,
@@ -66,7 +66,9 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
     subjectsForStream(streams[0] || STREAMS[0])[0]?.id || '',
   );
   const [filterTerm, setFilterTerm] = useState(defaultTerm());
-  const [lessonsPerWeek, setLessonsPerWeek] = useState(3);
+  const [lessonsPerWeek, setLessonsPerWeek] = useState(1);
+  const [termWeeks, setTermWeeks] = useState(13);
+  const [breakWeeks, setBreakWeeks] = useState(0);
   const [startWeek, setStartWeek] = useState(1);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [generating, setGenerating] = useState(false);
@@ -115,7 +117,15 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
   const subjects = subjectsForStream(filterStream);
   const subjectName = (id: string) => SUBJECT_BY_ID[id]?.name || id;
   const grade = gradeOf(filterStream);
+  const recommendedLessons = recommendedLessonsPerWeek(grade, filterSubject);
   const scopeReady = !!filterStream && !!filterSubject && !!filterTerm;
+
+  useEffect(() => {
+    setLessonsPerWeek(recommendedLessons ?? 1);
+    setTermWeeks(13);
+    setBreakWeeks(0);
+    setStartWeek(1);
+  }, [filterStream, filterSubject, recommendedLessons]);
 
   /* The API is seeded from the same bundle; the static asset is merged in so a
    * tenant whose D1 seed is still partial still sees every strand. */
@@ -256,11 +266,16 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
     () => selectedDesigns.reduce((n, d) => n + lessonCount(d), 0),
     [selectedDesigns],
   );
+  const teachingWeeks = Math.max(0, termWeeks - breakWeeks);
+  const availableLessons = teachingWeeks * lessonsPerWeek;
+  const lastWeek = startWeek + Math.max(0, teachingWeeks - 1);
 
   const visible = useMemo(
     () => rows.filter((r) => r.stream === filterStream && r.subjectId === filterSubject && r.term === filterTerm),
     [rows, filterStream, filterSubject, filterTerm],
   );
+  const occupiedLessons = visible.filter((r) => r.week >= startWeek && r.week <= lastWeek).length;
+  const availableForNew = Math.max(0, availableLessons - occupiedLessons);
 
   const existingKeys = useMemo(
     () => new Set(visible.map((r) => `${r.strand}::${r.subStrand}`)),
@@ -326,7 +341,7 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
     for (const d of newDesigns) {
       const count = lessonCount(d);
       for (let i = 0; i < count; i++) {
-        if (week > 40) { overflow = true; break; }
+        if (week > lastWeek || week > 40) { overflow = true; break; }
         rowsToCreate.push({
           week,
           lesson,
@@ -343,6 +358,10 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
         if (lesson > lessonsPerWeek) { lesson = 1; week += 1; }
       }
       if (overflow) break;
+    }
+    if (totalLessons > availableForNew) {
+      ctx.toast(`The selected content needs ${totalLessons} lessons, but only ${availableForNew} free lessons remain in this teaching window. Reduce the scope or increase the teaching weeks.`);
+      return;
     }
     if (!rowsToCreate.length) {
       ctx.toast('No free weeks left from the selected start week');
@@ -533,7 +552,7 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
       {error && <ErrorNote message={error} />}
 
       <Panel title="1. Class, learning area and term" icon={<CalendarRange className="w-4 h-4" />}>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
           <div>
             <label className={labelCls} htmlFor="sc-class">Grade / class</label>
             <select
@@ -584,6 +603,17 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
             >
               {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
+            <p className="mt-1 text-[10px] text-slate-500">
+              {recommendedLessons ? `KICD recommends ${recommendedLessons} for ${grade} ${subjectName(filterSubject)}` : 'No verified KICD default for this learning area; choose your timetable value.'}
+            </p>
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="sc-weeks">Teaching weeks</label>
+            <input id="sc-weeks" type="number" min={1} max={40} className={inputCls} value={termWeeks} onChange={(e) => setTermWeeks(Math.max(1, Math.min(40, Number(e.target.value) || 1)))} />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="sc-break-weeks">Break weeks</label>
+            <input id="sc-break-weeks" type="number" min={0} max={termWeeks - 1} className={inputCls} value={breakWeeks} onChange={(e) => setBreakWeeks(Math.max(0, Math.min(Math.max(0, termWeeks - 1), Number(e.target.value) || 0)))} />
           </div>
           <div>
             <label className={labelCls} htmlFor="sc-start">Start week</label>
@@ -599,8 +629,11 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
           </div>
         </div>
         <p className="mt-3 text-[11px] text-slate-500">
-          These three choices define the scheme. Lessons per week controls how the selected sub-strands are spread across WK/LSN.
+          Weekly allocation is prefilled from the verified KICD timetable where available, but you can override it for your school. Break weeks are removed from capacity; selected content must fit before it can be generated.
         </p>
+        <div className={`mt-3 rounded-xl border px-3 py-2 text-xs ${totalLessons > availableForNew ? 'border-rose-500/40 bg-rose-500/10 text-rose-200' : 'border-emerald-500/30 bg-emerald-500/5 text-emerald-200'}`}>
+          <strong>{availableForNew}</strong> free lessons ({teachingWeeks} teaching weeks × {lessonsPerWeek}; {occupiedLessons} already occupied) · <strong>{totalLessons}</strong> selected · {totalLessons > availableForNew ? `${totalLessons - availableForNew} lessons over capacity` : `${availableForNew - totalLessons} lessons remaining`} · ending by Week {lastWeek}
+        </div>
       </Panel>
 
       <Panel title="2. Select the strands to cover this term" icon={<BookOpen className="w-4 h-4" />}>
@@ -719,10 +752,17 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
                   </span>
                 )}
               </div>
+              {selectedDesigns.length > 0 && (
+                <div className="max-h-28 overflow-y-auto text-[10px] text-slate-400 sm:max-w-md">
+                  <p className="mb-1 font-semibold text-slate-300">Placement preview</p>
+                  {selectedDesigns.slice(0, 6).map((d) => <div key={designKey(d)}>{d.subStrand}: {lessonCount(d)} lesson{lessonCount(d) === 1 ? '' : 's'}</div>)}
+                  {selectedDesigns.length > 6 && <div>…and {selectedDesigns.length - 6} more</div>}
+                </div>
+              )}
               <button
                 className={btnPrimary}
                 onClick={() => void generateScheme()}
-                disabled={generating || selectedDesigns.length === 0}
+                disabled={generating || selectedDesigns.length === 0 || totalLessons > availableForNew}
               >
                 <Sparkles className="w-4 h-4" />
                 {generating ? 'Building scheme…' : 'Generate scheme of work'}
