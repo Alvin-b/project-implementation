@@ -82,7 +82,9 @@ var SERVICES = [
   "progress",
   "kicd",
   "cbc",
-  "welfare"
+  "welfare",
+  "cbc_health",
+  "cbc_discipline"
 ];
 var SERVICE_BY_PATH = {
   "/api/dashboard": "dashboard",
