@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { handleCbc, handleParentPublic } from "./cbc.server.js";
+import { handleIntegrationKeys, handleMobilePublic } from "./mobile.server.js";
 import { teachingSlots } from "../../elimu/lib/scheme-schedule";
 /* Ported ElimuTrack API (originally a Cloudflare Worker over D1). env.DB is the Postgres shim in d1.server.ts. */
 // Rubric library rows were imported into the database once; the 770 KB seed is not shipped.
@@ -2224,7 +2225,7 @@ async function saveSchemeBulk(env, access, user, body) {
     )));
   }
   try { await repairBlankSchemeRows(env, access.tenant.id); } catch {}
-  return json2({ created: clean.length, skipped, repaired }, { status: 201 });
+  return json2({ created: clean.length, skipped, repaired, ids: clean.map((row) => row.id) }, { status: 201 });
 }
 async function deleteScheme(env, access, body) {
   const id = String(body.id || "");
@@ -3748,7 +3749,9 @@ export async function handleApi(request, env, user) {
       "Access-Control-Max-Age": "86400",
       "Vary": "Origin"
     });
-    if (allowedOrigin) {
+    if (path.startsWith("/api/public/")) {
+      headers.set("Access-Control-Allow-Origin", "*");
+    } else if (allowedOrigin) {
       headers.set("Access-Control-Allow-Origin", allowedOrigin);
       headers.set("Access-Control-Allow-Credentials", "true");
     }
@@ -3765,6 +3768,10 @@ export async function handleApi(request, env, user) {
   }
   const body = mutating ? await request.json().catch(() => ({})) : {};
   const q = url.searchParams;
+  const mobileRes = await handleMobilePublic(request, path, method, body, q, env, {
+    json2, err, sha256Hex, uuid, schemeToJson, saveSchemeBulk, ensureKicdLibrary,
+  });
+  if (mobileRes) return mobileRes;
   if (!user) user = await adminUserFromRequest(env, request);
   if (path === "/api/session") {
     const access2 = await accessFor(env, user, request);
@@ -3788,6 +3795,8 @@ export async function handleApi(request, env, user) {
   if (access.staff && access.staff.must_change_login) {
     return err(403, "MUST_CHANGE_LOGIN", "Change your initial login before continuing");
   }
+  const integrationRes = await handleIntegrationKeys(path, method, body, env, access, { json2, err, uuid, sha256Hex });
+  if (integrationRes) return integrationRes;
   if (ADMIN_PATHS.some((p) => path === p || path.startsWith(`${p}/`)) && access.role !== "admin") {
     return err(403, "FORBIDDEN", "Administrator access required");
   }
@@ -4207,7 +4216,10 @@ function withCors(response, request, env) {
   const requestOrigin = request.headers.get("origin");
   const configuredOrigins = String(env.APP_ORIGIN || "").split(",").map((value) => value.trim()).filter(Boolean);
   const allowed = requestOrigin && [url.origin, ...configuredOrigins].includes(requestOrigin);
-  if (allowed) {
+  if (url.pathname.startsWith("/api/public/")) {
+    headers.set("Access-Control-Allow-Origin", "*");
+    headers.delete("Access-Control-Allow-Credentials");
+  } else if (allowed) {
     headers.set("Access-Control-Allow-Origin", requestOrigin);
     headers.set("Access-Control-Allow-Credentials", "true");
   } else {

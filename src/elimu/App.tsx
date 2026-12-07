@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';import { Gradu
   CalendarCheck, FileSpreadsheet, Users, Award, GraduationCap as CapIcon,
   CreditCard, MessageSquare, Sparkles, LogOut, Layers, BookOpen, KeyRound, UserCog,
   CalendarRange, Clock, NotebookPen, TrendingUp, Settings,
-  ClipboardList,
+  ClipboardList, Smartphone,
 } from 'lucide-react';
 import { api, ApiError, planSpec } from './lib/api';
 import type { Learner, Session } from './lib/types';
@@ -33,6 +33,9 @@ import Progress from './pages/Progress';
 import Rubrics from './pages/Rubrics';
 import SettingsPage from './pages/Settings';
 import CbcModule from './pages/CbcModule';
+import Competencies from './pages/Competencies';
+import CbcAdministration from './pages/CbcAdministration';
+import ApiAccess from './pages/ApiAccess';
 
 /**
  * `service` — the service an admin must grant a teacher before this entry
@@ -56,6 +59,12 @@ const NAV_ITEMS = [
   { id: 'sne', label: 'SNE / IEPs', icon: Users, service: 'cbc' },
   { id: 'senior', label: 'Senior Pathways', icon: GraduationCap, service: 'cbc' },
   { id: 'clubs', label: 'Clubs, Games & PE', icon: Award, service: 'cbc' },
+  { id: 'parentlinks', label: 'Parent Access', icon: KeyRound, service: 'cbc' },
+  { id: 'textbooks', label: 'Textbooks', icon: BookOpen, service: 'welfare' },
+  { id: 'capitation', label: 'Capitation', icon: CreditCard, adminOnly: true },
+  { id: 'discipline', label: 'Discipline', icon: ClipboardList, service: 'welfare' },
+  { id: 'health', label: 'Health Records', icon: Eye, service: 'welfare' },
+  { id: 'feeding', label: 'School Feeding', icon: Users, service: 'welfare' },
   { id: 'observations', label: 'Observations', icon: Eye, service: 'observations' },
   { id: 'attendance', label: 'Attendance', icon: CalendarCheck, service: 'attendance' },
   { id: 'broadsheet', label: 'Broadsheet', icon: FileSpreadsheet, service: 'broadsheet' },
@@ -65,6 +74,9 @@ const NAV_ITEMS = [
   { id: 'fees', label: 'Fee Payments', icon: CreditCard, service: 'fees' },
   { id: 'whatsapp', label: 'WhatsApp', icon: MessageSquare, service: 'whatsapp' },
   { id: 'staff', label: 'Staff & Access', icon: UserCog, adminOnly: true },
+  { id: 'tpad', label: 'Teacher TPAD Evidence', icon: ClipboardCheck, adminOnly: true },
+  { id: 'kemis', label: 'KEMIS & Transfers', icon: FileSpreadsheet, adminOnly: true },
+  { id: 'mobileapi', label: 'Mobile & Backend API', icon: Smartphone, adminOnly: true },
   { id: 'settings', label: 'Settings', icon: Settings, adminOnly: true },
   { id: 'billing', label: 'Plan & Billing', icon: Layers, adminOnly: true },
   { id: 'account', label: 'My Login', icon: KeyRound, teacherOnly: true },
@@ -232,7 +244,7 @@ export default function App({ section, onNavigate }: { section: string; onNaviga
     recordwork: <RecordOfWork ctx={ctx} />,
     rubrics: <Rubrics ctx={ctx} />,
     progress: <Progress ctx={ctx} />,
-    competencies: <CbcModule ctx={ctx} module="competencies" icon={<ClipboardList className="w-5 h-5" />} />,
+    competencies: <Competencies ctx={ctx} />,
     values: <CbcModule ctx={ctx} module="values" icon={<Award className="w-5 h-5" />} />,
     portfolio: <CbcModule ctx={ctx} module="portfolio" icon={<BookOpen className="w-5 h-5" />} />,
     sba: <CbcModule ctx={ctx} module="sba" icon={<ClipboardCheck className="w-5 h-5" />} />,
@@ -241,6 +253,15 @@ export default function App({ section, onNavigate }: { section: string; onNaviga
     sne: <CbcModule ctx={ctx} module="sne" icon={<Users className="w-5 h-5" />} />,
     senior: <CbcModule ctx={ctx} module="senior" icon={<GraduationCap className="w-5 h-5" />} />,
     clubs: <CbcModule ctx={ctx} module="clubs" icon={<Award className="w-5 h-5" />} />,
+    parentlinks: <CbcAdministration ctx={ctx} mode="parentlinks" />,
+    textbooks: <CbcModule ctx={ctx} module="textbooks" icon={<BookOpen className="w-5 h-5" />} />,
+    capitation: <CbcModule ctx={ctx} module="capitation" icon={<CreditCard className="w-5 h-5" />} />,
+    discipline: <CbcModule ctx={ctx} module="discipline" icon={<ClipboardList className="w-5 h-5" />} />,
+    health: <CbcModule ctx={ctx} module="health" icon={<Eye className="w-5 h-5" />} />,
+    feeding: <CbcModule ctx={ctx} module="feeding" icon={<Users className="w-5 h-5" />} />,
+    tpad: <CbcAdministration ctx={ctx} mode="tpad" />,
+    kemis: <CbcAdministration ctx={ctx} mode="kemis" />,
+    mobileapi: <ApiAccess ctx={ctx} />,
     observations: <Observations ctx={ctx} />,
     attendance: <Attendance ctx={ctx} />,
     broadsheet: <Broadsheet ctx={ctx} />,

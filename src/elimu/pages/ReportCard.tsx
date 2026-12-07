@@ -7,6 +7,7 @@ import type { Learner, LearnerMarks } from '../lib/types';
 import {
   subjectsForGrade, rubricFor, RUBRIC_LABELS, GRADE_MILESTONES, PATHWAY_RULES,
 } from '../lib/curriculum';
+import { CORE_COMPETENCIES, NATIONAL_VALUES } from '../lib/cbc';
 import {
   Panel, PageHeader, inputCls, labelCls, btnPrimary, EmptyState, ErrorNote, Badge,
 } from '../components/ui';
@@ -95,6 +96,10 @@ export default function ReportCard({ ctx }: { ctx: AppCtx }) {
   const currentMarks = hasCurrentData ? marks : [];
   const currentCompetencies = hasCurrentData ? competencies : [];
   const currentValues = hasCurrentData ? values : [];
+  const ratingRecord = currentCompetencies.find((item) => item.data?.ratings);
+  const competencyRatings = ratingRecord?.data?.ratings || {};
+  const valueRatings = ratingRecord?.data?.values || {};
+  const competencyEvidence = currentCompetencies.filter((item) => !item.data?.ratings);
   const marksById: LearnerMarks = {};
   for (const m of currentMarks) marksById[m.subjectId] = { score: m.score, rubric: m.rubric, points: m.points };
 
@@ -228,12 +233,24 @@ export default function ReportCard({ ctx }: { ctx: AppCtx }) {
 
         <div className="grid md:grid-cols-2 gap-4">
           <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">7 core competencies{ratingRecord?.term ? ` · ${ratingRecord.term}` : ''}</h3>
+            <div className="grid grid-cols-1 gap-2">{CORE_COMPETENCIES.map((item) => <div key={item.id} className="flex items-center justify-between gap-3 text-[11px]"><span className="text-slate-300">{item.label}</span><Badge>{competencyRatings[item.id] || '—'}</Badge></div>)}</div>
+          </div>
+          <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">National values</h3>
+            <div className="grid grid-cols-2 gap-2">{NATIONAL_VALUES.map((item) => <div key={item.id} className="flex items-center justify-between gap-2 text-[11px]"><span className="text-slate-300">{item.label}</span><Badge>{valueRatings[item.id] || '—'}</Badge></div>)}</div>
+          </div>
+        </div>
+        {ratingRecord?.data?.comment && <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4"><h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">Class teacher's comment</h3><p className="text-xs text-slate-300 whitespace-pre-line">{ratingRecord.data.comment}</p></div>}
+
+        <div className="grid md:grid-cols-2 gap-4">
+          <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">Core competency evidence</h3>
             {!hasCurrentData ? (
               <div className="h-20 rounded-xl animate-shimmer" />
-            ) : currentCompetencies.length ? (
+            ) : competencyEvidence.length ? (
               <div className="space-y-3">
-                {currentCompetencies.slice(0, 8).map((item) => (
+                {competencyEvidence.slice(0, 8).map((item) => (
                   <div key={item.id} className="border-b border-slate-800 last:border-0 pb-3 last:pb-0">
                     <div className="flex items-start justify-between gap-3">
                       <div>

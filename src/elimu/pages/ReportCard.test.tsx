@@ -86,6 +86,7 @@ describe("Report card learner switching", () => {
           records: [],
         }) as never;
       }
+      if (path.includes("module=competencies") && path.includes("learnerId=learner-a")) return Promise.resolve({ records: [{ id: "rating-a", learnerId: "learner-a", term: "Term 1", data: { ratings: { communication: "EE" }, values: { integrity: "ME" }, comment: "Steady progress." } }] }) as never;
       if (path.includes("learnerId=learner-a")) return Promise.resolve({ records: [] }) as never;
       return new Promise(() => {}) as never;
     });
@@ -95,6 +96,9 @@ describe("Report card learner switching", () => {
     render(<ReportCardHarness />);
 
     await screen.findAllByText('99');
+    expect(screen.getByText("Communication & Collaboration")).toBeInTheDocument();
+    expect(screen.getAllByText("EE").length).toBeGreaterThan(0);
+    expect(screen.getByText("Steady progress.")).toBeInTheDocument();
     const printButton = screen.getByRole("button", { name: /Print Official Report Card/ });
     expect(printButton).toBeEnabled();
 
