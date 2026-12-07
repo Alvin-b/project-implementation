@@ -14,3 +14,5 @@
 - [ ] KEMIS export + transfer letters
 - [ ] Textbooks & capitation
 - [ ] Discipline, health & school feeding
+- [ ] Mobile/backend curriculum, scheme generation and scheme-read API with revocable school keys
+- [ ] Verify all new screens and API flows, then clean up test data

@@ -724,6 +724,40 @@ export type Database = {
         }
         Relationships: []
       }
+      mobile_api_keys: {
+        Row: {
+          created_at: string
+          id: string
+          key_prefix: string
+          last_used_at: string
+          name: string
+          revoked_at: string
+          tenant_id: string
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id: string
+          key_prefix: string
+          last_used_at?: string
+          name: string
+          revoked_at?: string
+          tenant_id: string
+          token_hash: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          key_prefix?: string
+          last_used_at?: string
+          name?: string
+          revoked_at?: string
+          tenant_id?: string
+          token_hash?: string
+        }
+        Relationships: []
+      }
       observations: {
         Row: {
           author: string

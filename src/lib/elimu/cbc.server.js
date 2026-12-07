@@ -74,11 +74,12 @@ export async function handleParentPublic(path, method, body, q, env, h) {
   }
   const learner = await env.DB.prepare("SELECT * FROM learners WHERE id = ? AND tenant_id = ?").bind(link.learner_id, link.tenant_id).first();
   if (!learner) return err(404, "NOT_FOUND", "Learner record no longer exists");
-  const [tenant, marks, att, comps, hw] = await Promise.all([
+  const [tenant, marks, att, comps, values, hw] = await Promise.all([
     env.DB.prepare("SELECT name FROM tenants WHERE id = ?").bind(link.tenant_id).first(),
     env.DB.prepare("SELECT subject_id, score, rubric FROM marks WHERE tenant_id = ? AND learner_id = ?").bind(link.tenant_id, learner.id).all(),
     env.DB.prepare("SELECT status FROM attendance WHERE tenant_id = ? AND learner_id = ?").bind(link.tenant_id, learner.id).all(),
-    env.DB.prepare("SELECT * FROM cbc_records WHERE tenant_id = ? AND learner_id = ? AND module = 'competencies' ORDER BY updated_at DESC LIMIT 1").bind(link.tenant_id, learner.id).first(),
+    env.DB.prepare("SELECT * FROM cbc_records WHERE tenant_id = ? AND learner_id = ? AND module = 'competencies' ORDER BY updated_at DESC").bind(link.tenant_id, learner.id).all(),
+    env.DB.prepare("SELECT * FROM cbc_records WHERE tenant_id = ? AND learner_id = ? AND module = 'values' ORDER BY updated_at DESC").bind(link.tenant_id, learner.id).all(),
     env.DB.prepare("SELECT day, subject_id, homework FROM record_of_work WHERE tenant_id = ? AND stream = ? AND homework <> '' ORDER BY day DESC LIMIT 10").bind(link.tenant_id, learner.stream).all(),
   ]);
   const present = att.results.filter((a) => a.status !== "absent" && a.status !== "Absent").length;
@@ -88,8 +89,9 @@ export async function handleParentPublic(path, method, body, q, env, h) {
     marks: marks.results.map((m) => ({ subjectId: m.subject_id, score: m.score, rubric: m.rubric })),
     attendancePct: att.results.length ? Math.round((present / att.results.length) * 100) : learner.attendance_pct,
     feeBalance: Math.max(0, Number(learner.fee_total || 0) - Number(learner.fee_paid || 0)),
-    competencies: comps ? recordJson(comps) : null,
-    homework: hw.results.map((r) => ({ day: r.day, subjectId: r.subject_id, homework: r.homework })),
+    competencies: comps.results.map(recordJson),
+    values: values.results.map(recordJson),
+    homework: hw.results.map((r) => ({ day: r.day, subjectId: r.subject_id, homework: r.homework })), 
     acknowledgedAt: link.acknowledged_at, acknowledgedTerm: link.acknowledged_term,
   });
 }
