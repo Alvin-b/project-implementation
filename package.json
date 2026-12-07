@@ -12,6 +12,7 @@
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:mobile-sync": "vitest run --run src/lib/elimu/worker.server.test.ts src/lib/elimu/mobile.server.test.ts",
     "test:watch": "vitest"
   },
   "overrides": {

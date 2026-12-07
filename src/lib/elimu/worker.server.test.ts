@@ -53,6 +53,7 @@ class MemoryDb {
   lesson_plans: any[] = [];
   record_of_work: any[] = [];
   cbc_records: any[] = [];
+  schemeRows: any[] = [];
   kicdDesigns: any[] = [];
 
   prepare(sql: string) {
@@ -136,6 +137,7 @@ class MemoryDb {
       return { results: this.services.filter((item) => item.staff_id === params[0]).map(({ service }) => ({ service })) };
     }
     if (sql.includes("FROM kicd_designs")) return { results: this.kicdDesigns };
+    if (sql.includes("FROM scheme_rows")) return { results: this.schemeRows };
     if (sql.includes("SELECT id FROM learners WHERE tenant_id = ? AND id IN (")) {
       const idInClause = sql.match(/id IN \(([^)]*)\)/)?.[1] || "";
       const idCount = (idInClause.match(/\?/g) || []).length;
@@ -182,6 +184,10 @@ class MemoryDb {
         throw new Error("UNIQUE violation");
       }
       this.observations.push({ id, tenant_id, learner_id, day, note, author });
+    } else if (sql.startsWith("INSERT INTO scheme_rows")) {
+      const columns = sql.match(/\(([^)]+)\)\s*VALUES/)?.[1]?.split(/,\s*/) || [];
+      const row = Object.fromEntries(columns.map((column, index) => [column, params[index]]));
+      if (!this.schemeRows.some((item) => item.id === row["id"])) this.schemeRows.push(row);
     } else {
       const synced = sql.match(/^INSERT INTO (lesson_plans|record_of_work|cbc_records) \(([^)]+)\) VALUES /);
       const syncedTableName = synced?.[1];
@@ -455,5 +461,33 @@ describe("private KICD endpoint contract", () => {
     const result = await response.json();
     expect(result.designs.map((design: any) => design.strand)).toEqual(["Numbers", "Measurement", "Geometry"]);
     expect(result.designs[0]).toMatchObject({ suggestedLessons: 4, outcomes: ["count"], experiences: ["count objects"] });
+  });
+});
+
+
+describe("authenticated scheme generation route smoke test", () => {
+  it("generates and persists selected curriculum rows while enforcing assigned streams", async () => {
+    const DB = new MemoryDb();
+    DB.tenants.push({ id: "tenant-a", name: "School A", school_code: "ET-A", plan: "trial" });
+    DB.staff.push({ id: "staff-a", tenant_id: "tenant-a", name: "Teacher A", username: "teacher", active: 1, must_change_login: 0 });
+    DB.classes.push({ staff_id: "staff-a", stream: "Grade 1 A" });
+    DB.services.push({ staff_id: "staff-a", service: "schemes" });
+    DB.kicdDesigns.push({ id: "numbers-1", tenant_id: "tenant-a", category: "regular", level: "Lower Primary", grade: "Grade 1", subject_id: "math_p", strand: "Numbers", sub_strand: "Whole Numbers", suggested_lessons: 1, outcomes: '["count objects"]', experiences: '["count objects using counters"]', inquiry: '["How can we count?"]', resources: '["counters"]', assessment: '["observation"]', status: "active" });
+    const token = "scheme-route-smoke-token";
+    const tokenHash = toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", textEncoder.encode(token))));
+    DB.staffSessions.push({ token_hash: tokenHash, staff_id: "staff-a", expires_at: new Date(Date.now() + 60_000).toISOString() });
+    const calendar = { startWeek: 1, endWeek: 2, firstLesson: 1, lastLesson: 1, lessonsPerWeek: 1, breakWeeks: [2] };
+    const send = (stream: string) => handleApi(new Request("https://school.example/api/schemes/generate", {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ stream, subjectId: "math_p", term: "Term 1 2027", selections: [{ strand: "Numbers", subStrand: "Whole Numbers", lessons: 1 }], calendar, fitToTerm: false, save: true }),
+    }), { DB }, null);
+
+    const response = await send("Grade 1 A");
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ saved: true, created: 1, rows: [{ week: 1, strand: "Numbers", subStrand: "Whole Numbers" }] });
+    expect(DB.schemeRows).toHaveLength(1);
+    const outOfScope = await send("Grade 2 B");
+    expect(outOfScope.status).toBe(403);
+    expect(DB.schemeRows).toHaveLength(1);
   });
 });
