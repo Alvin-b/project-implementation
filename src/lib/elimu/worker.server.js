@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { handleCbc, handleParentPublic } from "./cbc.server.js";
-import { handleIntegrationKeys, handleMobilePublic } from "./mobile.server.js";
-import { teachingSlots } from "../../elimu/lib/scheme-schedule";
+import { handleIntegrationKeys, handleMobilePublic, handleTeacherSchemeGenerate } from "./mobile.server.js";
+import { orderCurriculum, teachingSlots } from "../../elimu/lib/scheme-schedule";
 /* Ported ElimuTrack API (originally a Cloudflare Worker over D1). env.DB is the Postgres shim in d1.server.ts. */
 // Rubric library rows were imported into the database once; the 770 KB seed is not shipped.
 var RUBRIC_SEED = [];
@@ -99,6 +99,7 @@ var SERVICE_BY_PATH = {
   "/api/whatsapp": "whatsapp",
   "/api/schemes": "schemes",
   "/api/schemes/bulk": "schemes",
+  "/api/schemes/generate": "schemes",
   "/api/timetable": "timetable",
   "/api/timetable/entry": "timetable",
   "/api/timetable/periods": "timetable",
@@ -114,6 +115,10 @@ var SERVICE_BY_PATH = {
   "/api/klb/books": "kicd",
   "/api/klb/topics": "kicd",
   "/api/lesson-plans": "lesson_plans",
+  "/api/lesson-plans/sync": "lesson_plans",
+  "/api/records-of-work/sync": "recordwork",
+  "/api/evidence/sync": "cbc",
+  "/api/observations/sync": "observations",
   "/api/reportcards": "reportcards",
   "/api/pathways": "pathways"
 };
@@ -733,44 +738,49 @@ async function saveAttendance(env, access, items) {
 }
 async function saveObservations(env, access, authorName, items) {
   if (!Array.isArray(items) || items.length === 0) return err(400, "VALIDATION", "No observations supplied");
-  // Validate every learner before writing any part of a batch. Mobile retries
-  // reuse a stable ID so a timeout cannot create duplicate notes.
+  if (items.length > 200) return err(400, "VALIDATION", "A maximum of 200 observations can be synced at once");
   const denied = await assertLearnersInScope(env, access, items.map((i) => i.learnerId));
   if (denied) return denied;
   const tenant = access.tenant;
   const stmts = [];
-  let n = 0;
+  const stable = new Map();
+  const inserts = new Map();
   for (const item of items) {
     const note = String(item.note || "").trim();
     if (!note) continue;
     const learnerId = String(item.learnerId || "");
     const day = String(item.day || "");
     const requestedId = String(item.id || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return err(400, "VALIDATION", "Observation date must use YYYY-MM-DD format");
     if (requestedId && !/^mob_[A-Za-z0-9_-]{8,80}$/.test(requestedId)) {
       return err(400, "VALIDATION", "Observation ID is invalid");
     }
     if (requestedId) {
-      const existing = await env.DB.prepare(
-        "SELECT learner_id, day, note FROM observations WHERE id = ? AND tenant_id = ?"
-      ).bind(requestedId, tenant.id).first();
-      if (existing) {
-        if (existing.learner_id !== learnerId || existing.day !== day || existing.note !== note) {
-          return err(409, "IDEMPOTENCY_CONFLICT", "This observation ID already belongs to a different record");
-        }
-        n++;
-        continue;
+      const candidate = { learnerId, day, note };
+      const seen = stable.get(requestedId);
+      if (seen && (seen.learnerId !== learnerId || seen.day !== day || seen.note !== note)) {
+        return err(409, "IDEMPOTENCY_CONFLICT", "This observation ID already belongs to a different record");
       }
+      stable.set(requestedId, candidate);
     }
-    stmts.push(
-      env.DB.prepare(
-        "INSERT INTO observations (id, tenant_id, learner_id, day, note, author) VALUES (?, ?, ?, ?, ?, ?)"
-      ).bind(requestedId || uuid(), tenant.id, learnerId, day, note, authorName || "teacher")
-    );
-    n++;
+    const id = requestedId || uuid();
+    if (inserts.has(id)) continue;
+    inserts.set(id, { learnerId, day, note });
+    stmts.push(env.DB.prepare(
+      "INSERT INTO observations (id, tenant_id, learner_id, day, note, author) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING"
+    ).bind(id, tenant.id, learnerId, day, note, authorName || "teacher"));
   }
-  if (!n) return err(400, "VALIDATION", "Observation notes cannot be blank");
+  if (!inserts.size) return err(400, "VALIDATION", "Observation notes cannot be blank");
   if (stmts.length) await env.DB.batch(stmts);
-  return json2({ saved: n });
+  for (const [id, expected] of stable) {
+    const existing = await env.DB.prepare(
+      "SELECT learner_id, day, note FROM observations WHERE id = ? AND tenant_id = ?"
+    ).bind(id, tenant.id).first();
+    if (!existing || existing.learner_id !== expected.learnerId || existing.day !== expected.day || existing.note !== expected.note) {
+      return err(409, "IDEMPOTENCY_CONFLICT", "This observation ID already belongs to a different record");
+    }
+  }
+  return json2({ saved: items.length });
 }
 async function postPayment(env, access, body) {
   const amount = Number(body.amount);
@@ -1662,6 +1672,175 @@ async function saveLessonPlan(env, access, user, body) {
     JSON.stringify(content)
   ).run();
   return json2({ plan: { id, stream, subjectId, lessonDate, topic, subStrand, schemeId, term, week, lesson, strand, author, content } }, { status: 201 });
+}
+const SYNC_CLIENT_ID = /^[A-Za-z0-9_-]{8,100}$/;
+const validSyncDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ""));
+function resolveSyncSubject(value, stream = "") {
+  const raw = String(value || "").trim();
+  if (SUBJECT_BY_ID[raw]) return raw;
+  const key = raw.toLowerCase().replace(/\s+/g, " ");
+  const grade = Number(String(stream).match(/\bGrade\s*(\d+)/i)?.[1] || 0);
+  const preprimary = /^(?:PP|Pre[- ]?Primary)\s*[12]\b/i.test(String(stream));
+  const primary = preprimary || (grade >= 1 && grade <= 6);
+  const aliases = {
+    english: primary ? "eng_p" : "eng", "english language": primary ? "eng_p" : "eng",
+    kiswahili: primary ? "kis_p" : "kis", "kiswahili / ksl": "kis_p",
+    mathematics: primary ? "math_p" : "math", "mathematical activities": "math_pp",
+    "language activities": "lang_pp", "environmental activities": "env_p", "science & technology": "env_p",
+    "creative activities": "crt_p", "creative arts": primary ? "crt_p" : "arts",
+    "creative arts & movement": "crt_p", "creative arts & sports": "arts",
+    "religious education": primary ? "rel_p" : "reled", "religious education activities": "rel_pp",
+  };
+  if (aliases[key] && SUBJECT_BY_ID[aliases[key]]) return aliases[key];
+  const matches = Object.values(SUBJECT_BY_ID).filter((subject) =>
+    subject.name.toLowerCase() === key || subject.code.toLowerCase() === key);
+  const match = matches.find((subject) => primary ? /_p$|_pp$/.test(subject.id) : !/_p$|_pp$/.test(subject.id)) || matches[0];
+  return match?.id || "";
+}
+async function writeIdempotentBatch(env, table, records) {
+  if (!records.length) return err(400, "VALIDATION", "No batch items supplied");
+  const unique = new Map();
+  for (const record of records) {
+    const signature = JSON.stringify(record.compare);
+    const previous = unique.get(record.id);
+    if (previous && previous.signature !== signature) {
+      return err(409, "IDEMPOTENCY_CONFLICT", "A client record ID was reused for different data");
+    }
+    if (!previous) unique.set(record.id, { ...record, signature });
+  }
+  const descriptors = [...unique.values()];
+  const compareColumns = Object.keys(descriptors[0].compare);
+  for (const record of descriptors) {
+    const existing = await env.DB.prepare(
+      `SELECT ${compareColumns.join(", ")} FROM ${table} WHERE id = ? AND tenant_id = ?`
+    ).bind(record.id, record.tenantId).first();
+    if (existing && compareColumns.some((column) => String(existing[column] ?? "") !== String(record.compare[column] ?? ""))) {
+      return err(409, "IDEMPOTENCY_CONFLICT", "A client record ID already belongs to different data");
+    }
+  }
+  const columns = descriptors[0].columns;
+  if (descriptors.some((record) => record.columns.join("|") !== columns.join("|"))) {
+    return err(500, "INTERNAL", "Invalid batch schema");
+  }
+  const pending = descriptors.map((record) => env.DB.prepare(
+    `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")}) ON CONFLICT(id) DO NOTHING`
+  ).bind(...record.values));
+  if (pending.length) await env.DB.batch(pending);
+  for (const record of descriptors) {
+    const existing = await env.DB.prepare(
+      `SELECT ${compareColumns.join(", ")} FROM ${table} WHERE id = ? AND tenant_id = ?`
+    ).bind(record.id, record.tenantId).first();
+    if (!existing || compareColumns.some((column) => String(existing[column] ?? "") !== String(record.compare[column] ?? ""))) {
+      return err(409, "IDEMPOTENCY_CONFLICT", "A client record ID already belongs to different data");
+    }
+  }
+  return json2({ saved: records.length });
+}
+async function syncLessonPlans(env, access, author, items) {
+  if (!Array.isArray(items) || items.length < 1 || items.length > 200) return err(400, "VALIDATION", "Supply between 1 and 200 lesson plans");
+  const tenantId = access.tenant.id;
+  const records = [];
+  for (const item of items) {
+    const clientId = String(item.id || "");
+    const stream = String(item.stream || "");
+    const lessonDate = String(item.date || item.lessonDate || "");
+    const subjectId = resolveSyncSubject(item.subjectId || item.subject, stream);
+    if (!SYNC_CLIENT_ID.test(clientId) || !stream || !subjectId || !validSyncDay(lessonDate)) return err(400, "VALIDATION", "Each lesson plan needs a valid ID, class, learning area and YYYY-MM-DD date");
+    if (!canTouchStream(access, stream)) return err(403, "OUT_OF_SCOPE", "You can only sync lesson plans for your assigned classes");
+    const schemeId = String(item.schemeId || "");
+    if (schemeId) {
+      const scheme = await env.DB.prepare("SELECT stream FROM scheme_rows WHERE id = ? AND tenant_id = ?").bind(schemeId, tenantId).first();
+      if (!scheme || scheme.stream !== stream) return err(400, "VALIDATION", "The linked scheme lesson was not found in this class");
+    }
+    const content = parseContent({
+      time: item.time, boys: item.boys, girls: item.girls, outcomes: item.outcomes, kiq: item.kiq,
+      competencies: item.competencies, values: item.values, pcis: item.pcis, resources: item.resources,
+      organisation: item.organisation, introduction: item.introduction, development: item.development,
+      conclusion: item.conclusion, summary: item.summary, extendedActivities: item.extendedActivities,
+      assessment: item.assessment, reflection: item.reflection,
+    });
+    if (!Object.keys(content).length) return err(400, "VALIDATION", "Fill in at least one lesson plan section");
+    const topic = String(item.topic || item.subStrand || item.strand || subjectId).trim().slice(0, 300);
+    const subStrand = String(item.subStrand || "").trim();
+    const term = String(item.term || "").trim();
+    const week = Number(item.weekNum || item.week || 0);
+    const lesson = Number(item.lessonNum || item.lesson || 0);
+    const strand = String(item.strand || "").trim();
+    const packed = JSON.stringify(content);
+    const id = `lp_sync_${clientId}`;
+    const compare = { staff_id: access.staff?.id || "", stream, subject_id: subjectId, lesson_date: lessonDate, topic, sub_strand: subStrand, scheme_id: schemeId, term, week: Number.isFinite(week) ? week : 0, lesson: Number.isFinite(lesson) ? lesson : 0, strand, content: packed };
+    records.push({ id, tenantId, compare, columns: ["id", "tenant_id", "staff_id", "author", "stream", "subject_id", "lesson_date", "topic", "sub_strand", "scheme_id", "term", "week", "lesson", "strand", "content"], values: [id, tenantId, access.staff?.id || "", author || "teacher", stream, subjectId, lessonDate, topic, subStrand, schemeId, term, compare.week, compare.lesson, strand, packed] });
+  }
+  return writeIdempotentBatch(env, "lesson_plans", records);
+}
+async function syncRecordsOfWork(env, access, author, items) {
+  if (!Array.isArray(items) || items.length < 1 || items.length > 200) return err(400, "VALIDATION", "Supply between 1 and 200 records of work");
+  const tenantId = access.tenant.id;
+  const records = [];
+  for (const item of items) {
+    const clientId = String(item.id || "");
+    const stream = String(item.stream || "");
+    const day = String(item.date || item.day || "");
+    const subjectId = resolveSyncSubject(item.subjectId || item.subject, stream);
+    const topic = String(item.topic || item.subStrand || item.strand || item.work || item.lesson || "").trim().slice(0, 300);
+    if (!SYNC_CLIENT_ID.test(clientId) || !stream || !subjectId || !validSyncDay(day) || !topic) return err(400, "VALIDATION", "Each record needs a valid ID, class, learning area, date and topic");
+    if (!canTouchStream(access, stream)) return err(403, "OUT_OF_SCOPE", "You can only sync records of work for your assigned classes");
+    const schemeId = String(item.schemeId || "");
+    if (schemeId) {
+      const scheme = await env.DB.prepare("SELECT stream FROM scheme_rows WHERE id = ? AND tenant_id = ?").bind(schemeId, tenantId).first();
+      if (!scheme || scheme.stream !== stream) return err(400, "VALIDATION", "The linked scheme lesson was not found in this class");
+    }
+    let lessonPlanId = String(item.lessonPlanId || "");
+    if (lessonPlanId) {
+      let plan = await env.DB.prepare("SELECT id, stream FROM lesson_plans WHERE id = ? AND tenant_id = ?").bind(lessonPlanId, tenantId).first();
+      if (!plan && !lessonPlanId.startsWith("lp_sync_")) {
+        plan = await env.DB.prepare("SELECT id, stream FROM lesson_plans WHERE id = ? AND tenant_id = ?").bind(`lp_sync_${lessonPlanId}`, tenantId).first();
+      }
+      if (!plan || plan.stream !== stream) return err(400, "VALIDATION", "The linked lesson plan was not found in this class");
+      lessonPlanId = plan.id;
+    }
+    const classSize = Number(item.classSize || 0);
+    const week = Number(item.weekNum || item.week || 0);
+    const lesson = Number.parseInt(String(item.lesson || "0"), 10) || 0;
+    const workCovered = String(item.work || item.workCovered || "").trim();
+    const remarks = [String(item.reflect || "").trim(), String(item.status || "").trim() ? `Status: ${String(item.status).trim()}` : "", String(item.signed || "").trim() ? `Signed: ${String(item.signed).trim()}` : ""].filter(Boolean).join("\n");
+    const compare = { staff_id: access.staff?.id || "", stream, subject_id: subjectId, term: String(item.term || ""), day, topic, strand: String(item.strand || ""), sub_strand: String(item.subStrand || ""), work_covered: workCovered, scheme_id: schemeId, lesson_plan_id: lessonPlanId, week: Number.isFinite(week) ? week : 0, lesson, class_size: Number.isInteger(classSize) && classSize > 0 ? classSize : 0, absences: String(item.absences || ""), homework: String(item.homework || ""), remarks };
+    const id = `rw_sync_${clientId}`;
+    records.push({ id, tenantId, compare, columns: ["id", "tenant_id", "staff_id", "author", "stream", "subject_id", "term", "day", "topic", "strand", "sub_strand", "work_covered", "scheme_id", "lesson_plan_id", "week", "lesson", "class_size", "absences", "homework", "remarks"], values: [id, tenantId, compare.staff_id, author || "teacher", stream, subjectId, compare.term, day, topic, compare.strand, compare.sub_strand, workCovered, schemeId, lessonPlanId, compare.week, lesson, compare.class_size, compare.absences, compare.homework, remarks] });
+  }
+  return writeIdempotentBatch(env, "record_of_work", records);
+}
+async function syncEvidence(env, access, author, items, h) {
+  if (!Array.isArray(items) || items.length < 1 || items.length > 200) return err(400, "VALIDATION", "Supply between 1 and 200 evidence records");
+  const denied = await h.assertLearnersInScope(env, access, items.map((item) => item.learnerId));
+  if (denied) return denied;
+  const tenantId = access.tenant.id;
+  const records = [];
+  for (const item of items) {
+    const clientId = String(item.id || "");
+    const learnerId = String(item.learnerId || "");
+    const learner = await env.DB.prepare("SELECT name, stream FROM learners WHERE id = ? AND tenant_id = ?").bind(learnerId, tenantId).first();
+    if (!SYNC_CLIENT_ID.test(clientId) || !learner) return err(400, "VALIDATION", "Each evidence record needs a valid ID and learner in your school");
+    const activity = String(item.activity || "").trim().slice(0, 300);
+    const evidence = String(item.evidence || "").trim().slice(0, 4000);
+    const day = String(item.date || "");
+    if (!activity || !evidence || !validSyncDay(day)) return err(400, "VALIDATION", "Each evidence record needs an activity, evidence note and YYYY-MM-DD date");
+    if (item.stream && String(item.stream) !== learner.stream) return err(403, "OUT_OF_SCOPE", "Evidence learner does not belong to the selected class");
+    const data = {
+      subject: String(item.learningArea || "").slice(0, 200), strand: String(item.strand || "").slice(0, 200),
+      subStrand: String(item.subStrand || "").slice(0, 200), competency: String(item.competency || "").slice(0, 1000),
+      level: String(item.level || "").slice(0, 40), tool: String(item.tool || "").slice(0, 500),
+      evidence, feedback: String(item.feedback || "").slice(0, 2000), reflection: String(item.reflection || "").slice(0, 2000),
+      nextStep: String(item.nextStep || "").slice(0, 2000), activity,
+      value: String(item.value || "").slice(0, 200), criteriaSummary: String(item.criteriaSummary || "").slice(0, 1000),
+      isCsl: !!item.isCsl,
+    };
+    const packed = JSON.stringify(Object.fromEntries(Object.entries(data).filter(([, value]) => value !== "")));
+    const id = `cbc_sync_${clientId}`;
+    const compare = { module: "competencies", learner_id: learnerId, stream: learner.stream, staff_id: access.staff?.id || "", title: activity, day, term: "", data: packed };
+    records.push({ id, tenantId, compare, columns: ["id", "tenant_id", "module", "learner_id", "stream", "staff_id", "author", "title", "day", "term", "data"], values: [id, tenantId, "competencies", learnerId, learner.stream, compare.staff_id, author || "teacher", activity, day, "", packed] });
+  }
+  return writeIdempotentBatch(env, "cbc_records", records);
 }
 async function updateLessonPlan(env, access, user, body) {
   const id = String(body.id || "");
@@ -3139,7 +3318,7 @@ function designToJson(r) {
     subjectId: r.subject_id,
     strand: r.strand,
     subStrand: r.sub_strand,
-    suggestedLessons: r.suggested_lessons == null ? null : Number(r.suggested_lessons),
+    suggestedLessons: Math.max(1, Number(r.suggested_lessons) || 1),
     outcomes: parseList(r.outcomes),
     experiences: parseList(r.experiences),
     competencies: parseList(r.competencies),
@@ -3901,6 +4080,9 @@ export async function handleApi(request, env, user) {
     const cbcRes = await handleCbc(path, method, body, q, env, access, author, { json2, err, uuid, assertLearnersInScope, toCsv, sha256Hex });
     if (cbcRes) return cbcRes;
   }
+  if (path === "/api/lesson-plans/sync" && method === "POST") return syncLessonPlans(env, access, author, body.items);
+  if (path === "/api/records-of-work/sync" && method === "POST") return syncRecordsOfWork(env, access, author, body.items);
+  if (path === "/api/evidence/sync" && method === "POST") return syncEvidence(env, access, author, body.items, { assertLearnersInScope });
   if (path === "/api/lesson-plans") {
     if (method === "GET") {
       const template = await getTemplate(env, tenant.id);
@@ -3912,6 +4094,11 @@ export async function handleApi(request, env, user) {
   }
   if (path === "/api/schemes/bulk" && method === "POST") {
     return saveSchemeBulk(env, access, user, body);
+  }
+  if (path === "/api/schemes/generate" && method === "POST") {
+    return handleTeacherSchemeGenerate(body, env, access, user, {
+      json2, err, uuid, schemeToJson, saveSchemeBulk, ensureKicdLibrary,
+    });
   }
   if (path === "/api/schemes") {
     if (method === "GET") return json2({ rows: await listSchemes(env, access, q) });
@@ -4059,7 +4246,15 @@ export async function handleApi(request, env, user) {
       }
       try {
         const result = await listKicd(env, access, q);
-        const designs = Array.isArray(result.designs) ? result.designs : [];
+        const designs = orderCurriculum(
+          (Array.isArray(result.designs) ? result.designs : []).map((design) => ({
+            ...design,
+            strand: String(design.strand || "").trim().replace(/^measurements$/i, "Measurement"),
+            subStrand: String(design.subStrand || "").trim(),
+          })),
+          q.get("subject") || ""
+        );
+        result.designs = designs;
         const strandMap = new Map();
         for (const d of designs) {
           if (!d.strand || !usableStrand(d.strand)) continue;
@@ -4070,7 +4265,7 @@ export async function handleApi(request, env, user) {
             if (!arr.includes(d.subStrand)) arr.push(d.subStrand);
           }
         }
-        result.strands = [...strandMap.values()].sort((a, b) => a.strand.localeCompare(b.strand));
+        result.strands = [...strandMap.values()];
         return json2(result);
       } catch (e) {
         console.error('kicd fallback error:', e);
@@ -4138,7 +4333,7 @@ export async function handleApi(request, env, user) {
       }))
     });
   }
-  if (path === "/api/observations" && method === "POST") return saveObservations(env, access, author, body.items);
+  if ((path === "/api/observations" || path === "/api/observations/sync") && method === "POST") return saveObservations(env, access, author, body.items);
   if (path === "/api/settings" && method === "GET") {
     if (access.role !== "admin") return err(403, "FORBIDDEN", "Admin only");
     const row = await env.DB.prepare("SELECT * FROM school_settings WHERE tenant_id = ?").bind(tenant.id).first();

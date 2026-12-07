@@ -262,6 +262,89 @@ export async function handleMobilePublic(request, path, method, body, q, env, h)
   }, { status: input.save ? 201 : 200 });
 }
 
+// Session-authenticated mobile generation. Authorization and service/stream
+// grants are checked by worker.server.js before this shared allocation logic.
+export async function handleTeacherSchemeGenerate(body, env, access, user, h) {
+  const parsed = generateSchema.extend({ save: z.boolean().default(true) }).safeParse(body);
+  const invalid = validationError(parsed, h);
+  if (invalid) return invalid;
+  const input = parsed.data;
+  if (!input.save) return h.err(400, "VALIDATION", "Generated schemes must be saved");
+  if (access.role === "teacher" && !access.streams.includes(input.stream)) {
+    return h.err(403, "OUT_OF_SCOPE", "You can only write schemes for your assigned classes");
+  }
+  const grade = gradeOf(input.stream);
+  if (!grade) return h.err(400, "VALIDATION", "The class must be PP1, PP2, or Grade 1–9");
+  const designs = await curriculumFor(env, access.tenant.id, grade, input.subjectId, h);
+  if (!designs.length) return h.err(404, "NO_CURRICULUM", "No curriculum content is available for this grade and learning area");
+  const byKey = new Map(designs.map((design) => [designKey(design), design]));
+  const unmatched = [];
+  const selected = input.selections.flatMap((selection) => {
+    const design = byKey.get(designKey(selection));
+    if (!design) { unmatched.push({ strand: selection.strand, subStrand: selection.subStrand }); return []; }
+    return [{ design, requestedLessons: selection.lessons || null }];
+  });
+  if (!selected.length) return h.err(404, "NO_MATCHING_STRANDS", "None of the selected strands match the curriculum");
+
+  const existing = await env.DB.prepare(
+    "SELECT id, week, lesson, strand, sub_strand, outcomes, experiences, inquiry FROM scheme_rows WHERE tenant_id = ? AND stream = ? AND subject_id = ? AND term = ?"
+  ).bind(access.tenant.id, input.stream, input.subjectId, input.term).all();
+  const existingByKey = new Map();
+  for (const row of existing.results || []) {
+    const key = designKey({ strand: row.strand, subStrand: row.sub_strand });
+    if (!existingByKey.has(key)) existingByKey.set(key, []);
+    existingByKey.get(key).push(row);
+  }
+  const pending = selected.filter(({ design }) => !(existingByKey.get(designKey(design)) || [])
+    .some((row) => String(row.outcomes || "").trim() || String(row.experiences || "").trim()));
+  const skippedExisting = selected.length - pending.length;
+  if (!pending.length) return h.err(409, "ALREADY_GENERATED", "All selected sub-strands already have scheme rows");
+
+  const repairs = [];
+  const additions = [];
+  for (const item of pending) {
+    const d = item.design;
+    const data = {
+      strand: d.strand, subStrand: d.subStrand,
+      outcomes: outcomeText(d.outcomes), experiences: experienceText(d.experiences),
+      inquiry: d.inquiry.join("\n"), resources: d.resources.join(", "),
+      assessment: d.assessment.join(", "), remarks: "",
+    };
+    const blanks = (existingByKey.get(designKey(d)) || []).filter((row) =>
+      !String(row.outcomes || "").trim() && !String(row.experiences || "").trim() && !String(row.inquiry || "").trim());
+    if (blanks.length) {
+      repairs.push({ week: Number(blanks[0].week), lesson: Number(blanks[0].lesson) || 1, ...data });
+    } else {
+      additions.push({ ...item, data });
+    }
+  }
+  const freeSlots = teachingSlots(input.calendar, (existing.results || []).map((row) => ({
+    week: Number(row.week), lesson: Number(row.lesson) || 1,
+  })));
+  const requested = additions.map(({ design, requestedLessons }) => requestedLessons || design.suggestedLessons);
+  const counts = input.fitToTerm ? fitLessonCounts(requested, freeSlots.length) : requested;
+  if (!counts) return h.err(422, "TERM_TOO_SHORT", `At least ${additions.length} free lessons are needed for the selected sub-strands`);
+  const required = counts.reduce((sum, count) => sum + count, 0);
+  if (required > freeSlots.length) return h.err(422, "TERM_OVERFLOW", `${required} lessons were requested but only ${freeSlots.length} free teaching slots remain`);
+  let cursor = 0;
+  const rows = additions.flatMap((item, index) => freeSlots.slice(cursor, cursor += counts[index]).map((slot) => ({
+    ...slot, ...item.data,
+  })));
+  const response = await h.saveSchemeBulk(env, access, user, {
+    stream: input.stream, subjectId: input.subjectId, term: input.term,
+    rows, repairRows: repairs, calendar: input.calendar,
+  });
+  if (!response.ok) return response;
+  const saved = await response.json();
+  return h.json2({
+    stream: input.stream, grade, subjectId: input.subjectId, term: input.term,
+    saved: true, fittedToTerm: input.fitToTerm, availableLessons: freeSlots.length,
+    generatedLessons: rows.length, skippedExisting, unmatchedSelections: unmatched,
+    ...saved,
+    rows: rows.map((row, index) => ({ id: saved.ids?.[index] || "", ...row })),
+  }, { status: saved.created ? 201 : 200 });
+}
+
 export async function handleIntegrationKeys(path, method, body, env, access, h) {
   if (path !== KEY_PATH) return null;
   if (access.role !== "admin") return h.err(403, "FORBIDDEN", "Administrator access required");

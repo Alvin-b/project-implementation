@@ -165,7 +165,10 @@ class MemoryDb {
       this.invitations.push({ id, tenant_id, name, username, classes_json, services_json, token_hash, expires_at, created_by, redeemed_at: null, revoked_at: null });
     } else if (sql.startsWith("INSERT INTO observations")) {
       const [id, tenant_id, learner_id, day, note, author] = params;
-      if (this.observations.some((item) => item.id === id)) throw new Error("UNIQUE violation");
+      if (this.observations.some((item) => item.id === id)) {
+        if (sql.includes("ON CONFLICT(id) DO NOTHING")) return { success: true, results: [], meta: { changes: 0 } };
+        throw new Error("UNIQUE violation");
+      }
       this.observations.push({ id, tenant_id, learner_id, day, note, author });
     }
     return { success: true, results: [], meta: { changes: 1 } };
@@ -286,11 +289,12 @@ describe("observation sync retries", () => {
     const token = "observation-retry-test-token";
     const tokenHash = toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", textEncoder.encode(token))));
     DB.staffSessions.push({ token_hash: tokenHash, staff_id: "staff-a", expires_at: new Date(Date.now() + 60_000).toISOString() });
-    const send = (item: unknown) => handleApi(new Request("https://school.example/api/observations", {
+    const sendItems = (items: unknown[]) => handleApi(new Request("https://school.example/api/observations/sync", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ items: [item] }),
+      body: JSON.stringify({ items }),
     }), { DB }, null);
+    const send = (item: unknown) => sendItems([item]);
 
     const record = { id: "mob_retryObs123", learnerId: "learner-a", day: "2026-12-06", note: "Reading fluency improved" };
     const first = await send(record);
@@ -298,12 +302,35 @@ describe("observation sync retries", () => {
     expect(first.status).toBe(200);
     expect(retry.status).toBe(200);
     expect(DB.observations).toHaveLength(1);
+    const duplicateBatch = await sendItems([record, record]);
+    expect(duplicateBatch.status).toBe(200);
+    expect(DB.observations).toHaveLength(1);
 
     const conflict = await send({ ...record, note: "Different content" });
     expect(conflict.status).toBe(409);
     const outOfScope = await send({ ...record, id: "mob_retryObs456", learnerId: "learner-b" });
     expect(outOfScope.status).toBe(403);
     expect(DB.observations).toHaveLength(1);
+  });
+});
+
+describe("session-authenticated scheme generation", () => {
+  it("requires a teacher schemes grant before inspecting or generating curriculum", async () => {
+    const DB = new MemoryDb();
+    DB.tenants.push({ id: "tenant-a", name: "School A", school_code: "ET-A", plan: "trial" });
+    DB.staff.push({ id: "staff-a", tenant_id: "tenant-a", name: "Teacher A", username: "teacher", active: 1, must_change_login: 0 });
+    DB.classes.push({ staff_id: "staff-a", stream: "Grade 1 A" });
+    DB.services.push({ staff_id: "staff-a", service: "observations" });
+    const token = "scheme-grant-test-token";
+    const tokenHash = toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", textEncoder.encode(token))));
+    DB.staffSessions.push({ token_hash: tokenHash, staff_id: "staff-a", expires_at: new Date(Date.now() + 60_000).toISOString() });
+    const response = await handleApi(new Request("https://school.example/api/schemes/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ stream: "Grade 1 A", subjectId: "math_p", term: "Term 1", selections: [] }),
+    }), { DB }, null);
+    expect(response.status).toBe(403);
+    expect((await response.json()).code).toBe("SERVICE_DENIED");
   });
 });
 

@@ -23,7 +23,7 @@ export const CBC_MODULES = {
 
 // Server-side allowlists reject arbitrary fields in the flexible JSON column.
 const CBC_DATA_FIELDS = {
-  competencies: new Set(["subject", "strand", "subStrand", "competency", "level", "tool", "evidence", "feedback", "reflection", "nextStep", "ratings", "values", "comment", "activity", "evidenceStatus"]),
+  competencies: new Set(["subject", "strand", "subStrand", "competency", "level", "tool", "evidence", "feedback", "reflection", "nextStep", "ratings", "values", "value", "comment", "activity", "evidenceStatus", "criteriaSummary", "isCsl"]),
   values: new Set(["value", "context", "level", "tool", "evidence", "feedback", "reflection", "nextStep"]),
   portfolio: new Set(["subject", "strand", "outcome", "tool", "competency", "value", "note", "reflection", "nextStep", "consent"]),
   sba: new Set(["assessment", "subject", "score", "level"]), csl: new Set(["members", "activity", "reflection", "level"]),
