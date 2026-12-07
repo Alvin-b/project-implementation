@@ -212,7 +212,18 @@ export async function handleCbc(path, method, body, q, env, access, author, h) {
   }
   if (path === "/api/parent-links" && method === "GET") {
     if (!isAdmin && !access.services.has("cbc")) return err(403, "SERVICE_DENIED", "This module is not enabled for your account");
-    const res = await env.DB.prepare("SELECT learner_id, created_at, acknowledged_at, acknowledged_term FROM parent_links WHERE tenant_id = ?").bind(tenant.id).all();
+    let streamFilter = "";
+    const binds = [tenant.id];
+    if (!isAdmin) {
+      if (!access.streams.length) return json2({ links: [] });
+      streamFilter = ` AND l.stream IN (${access.streams.map(() => "?").join(",")})`;
+      binds.push(...access.streams);
+    }
+    const res = await env.DB.prepare(
+      `SELECT p.learner_id, p.created_at, p.acknowledged_at, p.acknowledged_term
+         FROM parent_links p JOIN learners l ON l.id = p.learner_id AND l.tenant_id = p.tenant_id
+        WHERE p.tenant_id = ?${streamFilter}`
+    ).bind(...binds).all();
     return json2({ links: res.results.map((r) => ({
       learnerId: r.learner_id,
       expiresAt: parentLinkExpiresAt(r.created_at)?.toISOString() || null,

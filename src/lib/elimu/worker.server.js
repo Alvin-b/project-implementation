@@ -3881,6 +3881,9 @@ export async function handleApi(request, env, user) {
     if (path === "/api/learners" && !LEARNER_ROSTER.some((s) => access.services.has(s))) {
       return err(403, "SERVICE_DENIED", "This module is not enabled for your account");
     }
+    if (path === "/api/learners" && method === "POST" && !access.services.has("learners")) {
+      return err(403, "SERVICE_DENIED", "Learner management is not enabled for your account");
+    }
     if (required && !access.services.has(required)) {
       return err(403, "SERVICE_DENIED", "This module is not enabled for your account");
     }

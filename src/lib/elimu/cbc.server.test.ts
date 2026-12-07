@@ -16,6 +16,48 @@ function helpers() {
 }
 
 describe("parent-link access", () => {
+  it("limits a teacher's parent-link listing to assigned streams", async () => {
+    const teacherAccess = { role: "teacher", tenant: { id: "tenant-1" }, services: new Set(["cbc"]), streams: ["Grade 1 A"] };
+    const rows = [{ learner_id: "learner-1", created_at: "2026-12-01 12:00:00", acknowledged_at: null, acknowledged_term: null }];
+    const all = vi.fn(async () => ({ results: rows }));
+    const bind = vi.fn(() => ({ all }));
+    const prepare = vi.fn((_sql: string) => ({ bind }));
+    const result = await handleCbc(
+      "/api/parent-links",
+      "GET",
+      {},
+      new URLSearchParams(),
+      { DB: { prepare } } as never,
+      teacherAccess as never,
+      "Teacher",
+      helpers() as never,
+    ) as any;
+
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(prepare.mock.calls[0]?.[0]).toContain("JOIN learners l ON l.id = p.learner_id AND l.tenant_id = p.tenant_id");
+    expect(prepare.mock.calls[0]?.[0]).toContain("AND l.stream IN (?)");
+    expect(bind).toHaveBeenCalledWith("tenant-1", "Grade 1 A");
+    expect(result.links).toHaveLength(1);
+    expect(result.links[0].learnerId).toBe("learner-1");
+  });
+
+  it("returns no parent-link metadata to a teacher without assigned streams", async () => {
+    const prepare = vi.fn(() => { throw new Error("No-class teacher must not query parent links"); });
+    const result = await handleCbc(
+      "/api/parent-links",
+      "GET",
+      {},
+      new URLSearchParams(),
+      { DB: { prepare } } as never,
+      { role: "teacher", tenant: { id: "tenant-1" }, services: new Set(["cbc"]), streams: [] } as never,
+      "Teacher",
+      helpers() as never,
+    );
+
+    expect(result).toEqual({ links: [] });
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
   it("sets parent links to expire after 180 days and rejects invalid timestamps", () => {
     const createdAt = new Date("2026-01-01T00:00:00.000Z");
     expect(parentLinkExpiresAt(createdAt.toISOString())?.getTime()).toBe(
