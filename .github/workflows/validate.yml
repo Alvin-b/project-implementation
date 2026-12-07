@@ -1,8 +1,9 @@
 name: Validate
 
 on:
-  push:
-  pull_request:
+  # Routine pushes sync this repository to Lovable, where project validation runs.
+  # Keep GitHub Actions available only for an explicit manual run.
+  workflow_dispatch:
 
 jobs:
   validate:
