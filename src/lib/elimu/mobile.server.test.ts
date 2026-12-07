@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleIntegrationKeys, handleMobilePublic } from "./mobile.server.js";
+import * as mobileApi from "./mobile.server.js";
+
+const handleTeacherSchemeGenerate = (mobileApi as any).handleTeacherSchemeGenerate as (...args: any[]) => Promise<Response>;
 
 const token = `etk_${"ab".repeat(32)}`;
 const baseHelpers = {
@@ -28,6 +31,7 @@ function designsDb() {
     { id: "measurement", grade: "Grade 1", subject_id: "math_p", strand: "Measurement", sub_strand: "Mass", outcomes: '["compare mass"]', experiences: '["lift objects"]', inquiry: '[]', resources: '[]', assessment: '[]', suggested_lessons: 2 },
   ];
   const calls: Array<{ sql: string; params: unknown[] }> = [];
+  const schemeRows: any[] = [];
   const DB = {
     prepare(sql: string) {
       return {
@@ -45,7 +49,7 @@ function designsDb() {
                 { strand: "Numbers", sub_strand: "Whole Numbers", position: 14 },
                 { strand: "Measurement", sub_strand: "Mass", position: 26 },
               ] };
-              if (sql.includes("FROM scheme_rows")) return { results: [] };
+              if (sql.includes("FROM scheme_rows")) return { results: schemeRows };
               return { results: [] };
             },
             async run() { return { success: true }; },
@@ -54,7 +58,7 @@ function designsDb() {
       };
     },
   };
-  return { DB, calls };
+  return { DB, calls, schemeRows };
 }
 
 describe("mobile scheme API", () => {
@@ -84,6 +88,29 @@ describe("mobile scheme API", () => {
     expect([...new Set(result.rows.map((row: any) => row.strand))]).toEqual(["Numbers", "Measurement", "Geometry"]);
     expect(result.rows.every((row: any) => row.week === 1)).toBe(true);
     expect(baseHelpers.saveSchemeBulk).not.toHaveBeenCalled();
+  });
+
+  it("skips break weeks and treats a retried saved generation as a successful no-op", async () => {
+    const { DB, schemeRows } = designsDb();
+    const saveSchemeBulk = vi.fn(async (_env, _access, _user, body: any) => {
+      schemeRows.push(...body.rows.map((row: any) => ({ ...row, sub_strand: row.subStrand, outcomes: row.outcomes, experiences: row.experiences, inquiry: row.inquiry })));
+      return Response.json({ created: body.rows.length, skipped: 0, repaired: 0, ids: body.rows.map((_: any, index: number) => `server-${index}`) }, { status: 201 });
+    });
+    const helpers = { ...baseHelpers, saveSchemeBulk };
+    const body = {
+      stream: "Grade 1 A", subjectId: "math_p", term: "Term 1 2027", save: true, fitToTerm: false,
+      calendar: { startWeek: 1, endWeek: 3, firstLesson: 1, lastLesson: 2, lessonsPerWeek: 2, breakWeeks: [2] },
+      selections: [{ strand: "Numbers", subStrand: "Whole Numbers", lessons: 4 }],
+    };
+    const access = { role: "teacher", tenant: { id: "tenant-1" }, streams: ["Grade 1 A"] };
+    const generated = await handleTeacherSchemeGenerate(body, { DB }, access as any, { name: "Teacher" }, helpers as any);
+    expect(generated.status).toBe(201);
+    expect(saveSchemeBulk.mock.calls[0]?.[3].rows.map((row: any) => row.week)).toEqual([1, 1, 3, 3]);
+
+    const retry = await handleTeacherSchemeGenerate(body, { DB }, access as any, { name: "Teacher" }, helpers as any);
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toMatchObject({ saved: true, created: 0, skipped: 1, repaired: 0, alreadyPresent: true });
+    expect(saveSchemeBulk).toHaveBeenCalledTimes(1);
   });
 
   it("scopes saved-scheme reads to the key owner's school", async () => {

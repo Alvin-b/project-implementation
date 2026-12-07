@@ -50,6 +50,10 @@ class MemoryDb {
   invitations: any[] = [];
   learners: any[] = [];
   observations: any[] = [];
+  lesson_plans: any[] = [];
+  record_of_work: any[] = [];
+  cbc_records: any[] = [];
+  kicdDesigns: any[] = [];
 
   prepare(sql: string) {
     const db = this;
@@ -89,6 +93,13 @@ class MemoryDb {
     if (sql.includes("SELECT learner_id, day, note FROM observations WHERE id = ? AND tenant_id = ?")) {
       return this.observations.find((item) => item.id === params[0] && item.tenant_id === params[1]) || null;
     }
+    if (sql.includes("SELECT name, stream FROM learners WHERE id = ? AND tenant_id = ?")) {
+      return this.learners.find((item) => item.id === params[0] && item.tenant_id === params[1]) || null;
+    }
+    if (sql.includes("SELECT COUNT(*) AS n FROM kicd_designs")) return { n: 2000 };
+    const syncedTable = sql.match(/FROM (lesson_plans|record_of_work|cbc_records) WHERE id = \? AND tenant_id = \?/);
+    const syncedTableName = syncedTable?.[1];
+    if (syncedTableName) return (this as any)[syncedTableName].find((item: any) => item.id === params[0] && item.tenant_id === params[1]) || null;
     if (sql.includes("SELECT id FROM staff WHERE tenant_id = ? AND username = ?")) {
       const row = this.staff.find((item) => item.tenant_id === params[0] && item.username === params[1]);
       return row ? { id: row.id } : null;
@@ -124,6 +135,7 @@ class MemoryDb {
     if (sql.includes("SELECT service FROM staff_services")) {
       return { results: this.services.filter((item) => item.staff_id === params[0]).map(({ service }) => ({ service })) };
     }
+    if (sql.includes("FROM kicd_designs")) return { results: this.kicdDesigns };
     if (sql.includes("SELECT id FROM learners WHERE tenant_id = ? AND id IN (")) {
       const idInClause = sql.match(/id IN \(([^)]*)\)/)?.[1] || "";
       const idCount = (idInClause.match(/\?/g) || []).length;
@@ -170,6 +182,16 @@ class MemoryDb {
         throw new Error("UNIQUE violation");
       }
       this.observations.push({ id, tenant_id, learner_id, day, note, author });
+    } else {
+      const synced = sql.match(/^INSERT INTO (lesson_plans|record_of_work|cbc_records) \(([^)]+)\) VALUES /);
+      const syncedTableName = synced?.[1];
+      const syncedColumns = synced?.[2];
+      if (syncedTableName && syncedColumns) {
+        const table = (this as any)[syncedTableName] as any[];
+        const columns = syncedColumns.split(", ");
+        const row = Object.fromEntries(columns.map((column, index) => [column, params[index]]));
+        if (!table.some((item) => item.id === row["id"])) table.push(row);
+      }
     }
     return { success: true, results: [], meta: { changes: 1 } };
   }
@@ -300,6 +322,7 @@ describe("observation sync retries", () => {
     const first = await send(record);
     const retry = await send(record);
     expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ saved: 1, syncedCount: 1, syncedIds: [record.id] });
     expect(retry.status).toBe(200);
     expect(DB.observations).toHaveLength(1);
     const duplicateBatch = await sendItems([record, record]);
@@ -360,5 +383,77 @@ describe("learner management authorization", () => {
     expect(create.status).toBe(403);
     expect(await create.json()).toMatchObject({ code: "SERVICE_DENIED" });
     expect(DB.learners).toHaveLength(0);
+  });
+});
+
+
+describe("offline batch sync endpoints", () => {
+  async function teacherDb(services: string[]) {
+    const DB = new MemoryDb();
+    DB.tenants.push({ id: "tenant-a", name: "School A", school_code: "ET-A", plan: "trial" });
+    DB.staff.push({ id: "staff-a", tenant_id: "tenant-a", name: "Teacher A", username: "teacher", active: 1, must_change_login: 0 });
+    DB.classes.push({ staff_id: "staff-a", stream: "Grade 1 A" });
+    services.forEach((service) => DB.services.push({ staff_id: "staff-a", service }));
+    DB.learners.push({ id: "learner-a", tenant_id: "tenant-a", name: "Learner A", stream: "Grade 1 A" });
+    const token = `sync-test-${services.join("-")}`;
+    const tokenHash = toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", textEncoder.encode(token))));
+    DB.staffSessions.push({ token_hash: tokenHash, staff_id: "staff-a", expires_at: new Date(Date.now() + 60_000).toISOString() });
+    const send = (path: string, items: unknown[]) => handleApi(new Request(`https://school.example${path}`, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ items }),
+    }), { DB }, null);
+    return { DB, send };
+  }
+
+  it("acknowledges repeated lesson plans and resolves their local references in records of work", async () => {
+    const { DB, send } = await teacherDb(["lesson_plans", "recordwork"]);
+    const plan = { id: "plan_offline_1234", stream: "Grade 1 A", subject: "math_p", date: "2026-12-06", development: "Count objects" };
+    const first = await send("/api/lesson-plans/sync", [plan]);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ saved: 1, syncedIds: [plan.id] });
+    expect((await send("/api/lesson-plans/sync", [plan])).status).toBe(200);
+    expect(DB.lesson_plans).toHaveLength(1);
+
+    const record = { id: "record_offline_1234", stream: "Grade 1 A", subject: "math_p", date: "2026-12-06", topic: "Whole numbers", work: "Count objects", lessonPlanId: plan.id };
+    const saved = await send("/api/records-of-work/sync", [record]);
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ saved: 1, syncedIds: [record.id] });
+    expect(DB.record_of_work[0].lesson_plan_id).toBe(`lp_sync_${plan.id}`);
+    expect((await send("/api/records-of-work/sync", [{ ...record, work: "Different data" }])).status).toBe(409);
+    expect(DB.record_of_work).toHaveLength(1);
+  });
+
+  it("persists evidence metadata idempotently and acknowledges the original client ID", async () => {
+    const { DB, send } = await teacherDb(["cbc"]);
+    const evidence = { id: "evidence_offline_1234", stream: "Grade 1 A", learnerId: "learner-a", learningArea: "Mathematics", activity: "Number work", evidence: "Identified quantities", date: "2026-12-06" };
+    const first = await send("/api/evidence/sync", [evidence]);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ saved: 1, syncedCount: 1, syncedIds: [evidence.id] });
+    expect((await send("/api/evidence/sync", [evidence])).status).toBe(200);
+    expect(DB.cbc_records).toHaveLength(1);
+  });
+});
+
+describe("private KICD endpoint contract", () => {
+  it("returns numerically ordered designs with suggested lessons, outcomes, and experiences", async () => {
+    const DB = new MemoryDb();
+    DB.tenants.push({ id: "tenant-a", name: "School A", school_code: "ET-A", plan: "trial" });
+    DB.staff.push({ id: "staff-a", tenant_id: "tenant-a", name: "Teacher A", username: "teacher", active: 1, must_change_login: 0 });
+    DB.services.push({ staff_id: "staff-a", service: "kicd" });
+    DB.kicdDesigns.push(
+      { id: "geometry", tenant_id: "tenant-a", category: "regular", level: "Lower Primary", grade: "Grade 1", subject_id: "math_p", strand: "Geometry", sub_strand: "Lines", suggested_lessons: 3, outcomes: '["draw lines"]', experiences: '["draw lines"]', status: "active" },
+      { id: "measurement", tenant_id: "tenant-a", category: "regular", level: "Lower Primary", grade: "Grade 1", subject_id: "math_p", strand: "Measurement", sub_strand: "Mass", suggested_lessons: 2, outcomes: '["compare mass"]', experiences: '["lift objects"]', status: "active" },
+      { id: "numbers", tenant_id: "tenant-a", category: "regular", level: "Lower Primary", grade: "Grade 1", subject_id: "math_p", strand: "Numbers", sub_strand: "Whole Numbers", suggested_lessons: 4, outcomes: '["count"]', experiences: '["count objects"]', status: "active" },
+    );
+    const token = "kicd-order-test-token";
+    const tokenHash = toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", textEncoder.encode(token))));
+    DB.staffSessions.push({ token_hash: tokenHash, staff_id: "staff-a", expires_at: new Date(Date.now() + 60_000).toISOString() });
+    const response = await handleApi(new Request("https://school.example/api/kicd?grade=Grade%201&subject=math_p", {
+      headers: { Authorization: `Bearer ${token}` },
+    }), { DB }, null);
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.designs.map((design: any) => design.strand)).toEqual(["Numbers", "Measurement", "Geometry"]);
+    expect(result.designs[0]).toMatchObject({ suggestedLessons: 4, outcomes: ["count"], experiences: ["count objects"] });
   });
 });

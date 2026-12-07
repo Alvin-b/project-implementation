@@ -749,7 +749,7 @@ async function saveObservations(env, access, authorName, items) {
     const note = String(item.note || "").trim();
     if (!note) continue;
     const learnerId = String(item.learnerId || "");
-    const day = String(item.day || "");
+    const day = String(item.day || item.date || "");
     const requestedId = String(item.id || "");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return err(400, "VALIDATION", "Observation date must use YYYY-MM-DD format");
     if (requestedId && !/^mob_[A-Za-z0-9_-]{8,80}$/.test(requestedId)) {
@@ -780,7 +780,8 @@ async function saveObservations(env, access, authorName, items) {
       return err(409, "IDEMPOTENCY_CONFLICT", "This observation ID already belongs to a different record");
     }
   }
-  return json2({ saved: items.length });
+  const syncedIds = [...inserts.keys()];
+  return json2({ saved: syncedIds.length, syncedCount: syncedIds.length, syncedIds });
 }
 async function postPayment(env, access, body) {
   const amount = Number(body.amount);
@@ -1734,7 +1735,8 @@ async function writeIdempotentBatch(env, table, records) {
       return err(409, "IDEMPOTENCY_CONFLICT", "A client record ID already belongs to different data");
     }
   }
-  return json2({ saved: records.length });
+  const syncedIds = descriptors.map((record) => record.clientId || record.id);
+  return json2({ saved: syncedIds.length, syncedCount: syncedIds.length, syncedIds });
 }
 async function syncLessonPlans(env, access, author, items) {
   if (!Array.isArray(items) || items.length < 1 || items.length > 200) return err(400, "VALIDATION", "Supply between 1 and 200 lesson plans");
@@ -1769,7 +1771,7 @@ async function syncLessonPlans(env, access, author, items) {
     const packed = JSON.stringify(content);
     const id = `lp_sync_${clientId}`;
     const compare = { staff_id: access.staff?.id || "", stream, subject_id: subjectId, lesson_date: lessonDate, topic, sub_strand: subStrand, scheme_id: schemeId, term, week: Number.isFinite(week) ? week : 0, lesson: Number.isFinite(lesson) ? lesson : 0, strand, content: packed };
-    records.push({ id, tenantId, compare, columns: ["id", "tenant_id", "staff_id", "author", "stream", "subject_id", "lesson_date", "topic", "sub_strand", "scheme_id", "term", "week", "lesson", "strand", "content"], values: [id, tenantId, access.staff?.id || "", author || "teacher", stream, subjectId, lessonDate, topic, subStrand, schemeId, term, compare.week, compare.lesson, strand, packed] });
+    records.push({ id, clientId, tenantId, compare, columns: ["id", "tenant_id", "staff_id", "author", "stream", "subject_id", "lesson_date", "topic", "sub_strand", "scheme_id", "term", "week", "lesson", "strand", "content"], values: [id, tenantId, access.staff?.id || "", author || "teacher", stream, subjectId, lessonDate, topic, subStrand, schemeId, term, compare.week, compare.lesson, strand, packed] });
   }
   return writeIdempotentBatch(env, "lesson_plans", records);
 }
@@ -1806,7 +1808,7 @@ async function syncRecordsOfWork(env, access, author, items) {
     const remarks = [String(item.reflect || "").trim(), String(item.status || "").trim() ? `Status: ${String(item.status).trim()}` : "", String(item.signed || "").trim() ? `Signed: ${String(item.signed).trim()}` : ""].filter(Boolean).join("\n");
     const compare = { staff_id: access.staff?.id || "", stream, subject_id: subjectId, term: String(item.term || ""), day, topic, strand: String(item.strand || ""), sub_strand: String(item.subStrand || ""), work_covered: workCovered, scheme_id: schemeId, lesson_plan_id: lessonPlanId, week: Number.isFinite(week) ? week : 0, lesson, class_size: Number.isInteger(classSize) && classSize > 0 ? classSize : 0, absences: String(item.absences || ""), homework: String(item.homework || ""), remarks };
     const id = `rw_sync_${clientId}`;
-    records.push({ id, tenantId, compare, columns: ["id", "tenant_id", "staff_id", "author", "stream", "subject_id", "term", "day", "topic", "strand", "sub_strand", "work_covered", "scheme_id", "lesson_plan_id", "week", "lesson", "class_size", "absences", "homework", "remarks"], values: [id, tenantId, compare.staff_id, author || "teacher", stream, subjectId, compare.term, day, topic, compare.strand, compare.sub_strand, workCovered, schemeId, lessonPlanId, compare.week, lesson, compare.class_size, compare.absences, compare.homework, remarks] });
+    records.push({ id, clientId, tenantId, compare, columns: ["id", "tenant_id", "staff_id", "author", "stream", "subject_id", "term", "day", "topic", "strand", "sub_strand", "work_covered", "scheme_id", "lesson_plan_id", "week", "lesson", "class_size", "absences", "homework", "remarks"], values: [id, tenantId, compare.staff_id, author || "teacher", stream, subjectId, compare.term, day, topic, compare.strand, compare.sub_strand, workCovered, schemeId, lessonPlanId, compare.week, lesson, compare.class_size, compare.absences, compare.homework, remarks] });
   }
   return writeIdempotentBatch(env, "record_of_work", records);
 }
@@ -1838,7 +1840,7 @@ async function syncEvidence(env, access, author, items, h) {
     const packed = JSON.stringify(Object.fromEntries(Object.entries(data).filter(([, value]) => value !== "")));
     const id = `cbc_sync_${clientId}`;
     const compare = { module: "competencies", learner_id: learnerId, stream: learner.stream, staff_id: access.staff?.id || "", title: activity, day, term: "", data: packed };
-    records.push({ id, tenantId, compare, columns: ["id", "tenant_id", "module", "learner_id", "stream", "staff_id", "author", "title", "day", "term", "data"], values: [id, tenantId, "competencies", learnerId, learner.stream, compare.staff_id, author || "teacher", activity, day, "", packed] });
+    records.push({ id, clientId, tenantId, compare, columns: ["id", "tenant_id", "module", "learner_id", "stream", "staff_id", "author", "title", "day", "term", "data"], values: [id, tenantId, "competencies", learnerId, learner.stream, compare.staff_id, author || "teacher", activity, day, "", packed] });
   }
   return writeIdempotentBatch(env, "cbc_records", records);
 }

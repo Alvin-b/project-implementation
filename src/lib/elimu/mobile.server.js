@@ -298,7 +298,15 @@ export async function handleTeacherSchemeGenerate(body, env, access, user, h) {
   const pending = selected.filter(({ design }) => !(existingByKey.get(designKey(design)) || [])
     .some((row) => String(row.outcomes || "").trim() || String(row.experiences || "").trim()));
   const skippedExisting = selected.length - pending.length;
-  if (!pending.length) return h.err(409, "ALREADY_GENERATED", "All selected sub-strands already have scheme rows");
+  if (!pending.length) {
+    return h.json2({
+      stream: input.stream, grade, subjectId: input.subjectId, term: input.term,
+      saved: true, fittedToTerm: input.fitToTerm, generatedLessons: 0,
+      skippedExisting, unmatchedSelections: unmatched,
+      created: 0, skipped: skippedExisting, repaired: 0, syncedIds: [], rows: [],
+      alreadyPresent: true,
+    });
+  }
 
   const repairs = [];
   const additions = [];
