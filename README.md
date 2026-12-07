@@ -36,4 +36,4 @@ The API uses privileged server-side database access and performs tenant/role aut
 
 ## Teacher mobile prototype
 
-The separate Android project is an offline-first prototype. Its login remains explicitly test-mode/local-only and its backend integration is incomplete; do not treat it as production authentication or full web/mobile synchronization. See the mobile repository’s `app/src/main/java/com/example/data/ElimuBackendClient.kt` and `ElimuRepository.kt` when extending the teacher sync contract.
+The separate Android teacher prototype supports authenticated sessions against a school website and uses the website API for curriculum schemes, learner roster, attendance and marks. Attendance/marks have an encrypted on-device outbox with manual retry, but no server idempotency, conflict workflow or independent read-back reconciliation; other teacher records remain local-only. This is not production certification or full web/mobile synchronization. Check the mobile repository’s `README.md`, `app/src/main/java/com/example/data/ElimuBackendClient.kt`, and `ElimuRepository.kt` for the current sync contract and limits.

@@ -83,7 +83,9 @@ var SERVICES = [
   "progress",
   "kicd",
   "cbc",
-  "welfare"
+  "welfare",
+  "cbc_health",
+  "cbc_discipline"
 ];
 var SERVICE_BY_PATH = {
   "/api/dashboard": "dashboard",
@@ -731,6 +733,8 @@ async function saveAttendance(env, access, items) {
 }
 async function saveObservations(env, access, authorName, items) {
   if (!Array.isArray(items) || items.length === 0) return err(400, "VALIDATION", "No observations supplied");
+  // Validate every learner before writing any part of a batch. Mobile retries
+  // reuse a stable ID so a timeout cannot create duplicate notes.
   const denied = await assertLearnersInScope(env, access, items.map((i) => i.learnerId));
   if (denied) return denied;
   const tenant = access.tenant;
@@ -739,15 +743,33 @@ async function saveObservations(env, access, authorName, items) {
   for (const item of items) {
     const note = String(item.note || "").trim();
     if (!note) continue;
+    const learnerId = String(item.learnerId || "");
+    const day = String(item.day || "");
+    const requestedId = String(item.id || "");
+    if (requestedId && !/^mob_[A-Za-z0-9_-]{8,80}$/.test(requestedId)) {
+      return err(400, "VALIDATION", "Observation ID is invalid");
+    }
+    if (requestedId) {
+      const existing = await env.DB.prepare(
+        "SELECT learner_id, day, note FROM observations WHERE id = ? AND tenant_id = ?"
+      ).bind(requestedId, tenant.id).first();
+      if (existing) {
+        if (existing.learner_id !== learnerId || existing.day !== day || existing.note !== note) {
+          return err(409, "IDEMPOTENCY_CONFLICT", "This observation ID already belongs to a different record");
+        }
+        n++;
+        continue;
+      }
+    }
     stmts.push(
       env.DB.prepare(
         "INSERT INTO observations (id, tenant_id, learner_id, day, note, author) VALUES (?, ?, ?, ?, ?, ?)"
-      ).bind(uuid(), tenant.id, String(item.learnerId), String(item.day || ""), note, authorName || "teacher")
+      ).bind(requestedId || uuid(), tenant.id, learnerId, day, note, authorName || "teacher")
     );
     n++;
   }
   if (!n) return err(400, "VALIDATION", "Observation notes cannot be blank");
-  await env.DB.batch(stmts);
+  if (stmts.length) await env.DB.batch(stmts);
   return json2({ saved: n });
 }
 async function postPayment(env, access, body) {
@@ -3867,6 +3889,9 @@ export async function handleApi(request, env, user) {
   if (access.role === "teacher") {
     if (path === "/api/learners" && !LEARNER_ROSTER.some((s) => access.services.has(s))) {
       return err(403, "SERVICE_DENIED", "This module is not enabled for your account");
+    }
+    if (path === "/api/learners" && method === "POST" && !access.services.has("learners")) {
+      return err(403, "SERVICE_DENIED", "Learner management is not enabled for your account");
     }
     if (required && !access.services.has(required)) {
       return err(403, "SERVICE_DENIED", "This module is not enabled for your account");

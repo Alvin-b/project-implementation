@@ -139,7 +139,9 @@ export const SERVICES: ServiceDef[] = [
   { id: 'recordwork', label: 'Record of Work', hint: 'What was actually taught' },
   { id: 'progress', label: 'Learner Progress', hint: 'Progress records for each learner' },
   { id: 'cbc', label: 'CBC Records', hint: 'Competencies, values, portfolios, SBA, CSL and parent access' },
-  { id: 'welfare', label: 'Welfare & Textbooks', hint: 'Discipline, health, feeding and textbook issuing' },
+  { id: 'welfare', label: 'Welfare & Textbooks', hint: 'Feeding and textbook issuing; does not grant access to sensitive health or discipline records' },
+  { id: 'cbc_health', label: 'Learner Health Records', hint: 'Explicit access to sensitive learner health records' },
+  { id: 'cbc_discipline', label: 'Learner Discipline Records', hint: 'Explicit access to sensitive learner discipline records' },
   { id: 'kicd', label: 'KICD Designs', hint: 'Regular & SNE curriculum design library' },
 ];
 

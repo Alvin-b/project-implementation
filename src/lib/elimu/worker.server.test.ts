@@ -48,6 +48,8 @@ class MemoryDb {
   services: any[] = [];
   staffSessions: any[] = [];
   invitations: any[] = [];
+  learners: any[] = [];
+  observations: any[] = [];
 
   prepare(sql: string) {
     const db = this;
@@ -78,6 +80,14 @@ class MemoryDb {
     }
     if (sql.includes("SELECT * FROM tenants WHERE id = ?")) {
       return this.tenants.find((tenant) => tenant.id === params[0]) || null;
+    }
+    if (sql.includes("FROM staff_sessions x JOIN staff s ON s.id = x.staff_id")) {
+      const session = this.staffSessions.find((item) => item.token_hash === params[0]);
+      const staff = session && this.staff.find((item) => item.id === session.staff_id);
+      return session && staff ? { ...staff, expires_at: session.expires_at } : null;
+    }
+    if (sql.includes("SELECT learner_id, day, note FROM observations WHERE id = ? AND tenant_id = ?")) {
+      return this.observations.find((item) => item.id === params[0] && item.tenant_id === params[1]) || null;
     }
     if (sql.includes("SELECT id FROM staff WHERE tenant_id = ? AND username = ?")) {
       const row = this.staff.find((item) => item.tenant_id === params[0] && item.username === params[1]);
@@ -114,6 +124,13 @@ class MemoryDb {
     if (sql.includes("SELECT service FROM staff_services")) {
       return { results: this.services.filter((item) => item.staff_id === params[0]).map(({ service }) => ({ service })) };
     }
+    if (sql.includes("SELECT id FROM learners WHERE tenant_id = ? AND id IN (")) {
+      const idInClause = sql.match(/id IN \(([^)]*)\)/)?.[1] || "";
+      const idCount = (idInClause.match(/\?/g) || []).length;
+      const ids = new Set(params.slice(1, 1 + idCount));
+      const streams = new Set(params.slice(1 + idCount));
+      return { results: this.learners.filter((item) => item.tenant_id === params[0] && ids.has(item.id) && streams.has(item.stream)).map(({ id }) => ({ id })) };
+    }
     return { results: [] };
   }
 
@@ -146,6 +163,10 @@ class MemoryDb {
     } else if (sql.startsWith("INSERT INTO staff_invites")) {
       const [id, tenant_id, name, username, classes_json, services_json, token_hash, expires_at, created_by] = params;
       this.invitations.push({ id, tenant_id, name, username, classes_json, services_json, token_hash, expires_at, created_by, redeemed_at: null, revoked_at: null });
+    } else if (sql.startsWith("INSERT INTO observations")) {
+      const [id, tenant_id, learner_id, day, note, author] = params;
+      if (this.observations.some((item) => item.id === id)) throw new Error("UNIQUE violation");
+      this.observations.push({ id, tenant_id, learner_id, day, note, author });
     }
     return { success: true, results: [], meta: { changes: 1 } };
   }
@@ -248,5 +269,69 @@ describe("multi-school staff authentication", () => {
     expect(migration).toContain("DEFAULT to_char(now() AT TIME ZONE 'utc'");
     const journal = JSON.parse(readFileSync("drizzle/migrations/meta/_journal.json", "utf8"));
     expect(journal.entries[3]).toMatchObject({ idx: 3, tag: "0003_school_scoped_staff_auth" });
+  });
+});
+
+describe("observation sync retries", () => {
+  it("reuses a stable ID without duplication and rejects conflicts or out-of-scope learners", async () => {
+    const DB = new MemoryDb();
+    DB.tenants.push({ id: "tenant-a", name: "School A", school_code: "ET-A", plan: "trial" });
+    DB.staff.push({ id: "staff-a", tenant_id: "tenant-a", name: "Teacher A", username: "teacher", active: 1, must_change_login: 0 });
+    DB.classes.push({ staff_id: "staff-a", stream: "Grade 1 A" });
+    DB.services.push({ staff_id: "staff-a", service: "observations" });
+    DB.learners.push(
+      { id: "learner-a", tenant_id: "tenant-a", stream: "Grade 1 A" },
+      { id: "learner-b", tenant_id: "tenant-a", stream: "Grade 2 B" },
+    );
+    const token = "observation-retry-test-token";
+    const tokenHash = toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", textEncoder.encode(token))));
+    DB.staffSessions.push({ token_hash: tokenHash, staff_id: "staff-a", expires_at: new Date(Date.now() + 60_000).toISOString() });
+    const send = (item: unknown) => handleApi(new Request("https://school.example/api/observations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ items: [item] }),
+    }), { DB }, null);
+
+    const record = { id: "mob_retryObs123", learnerId: "learner-a", day: "2026-12-06", note: "Reading fluency improved" };
+    const first = await send(record);
+    const retry = await send(record);
+    expect(first.status).toBe(200);
+    expect(retry.status).toBe(200);
+    expect(DB.observations).toHaveLength(1);
+
+    const conflict = await send({ ...record, note: "Different content" });
+    expect(conflict.status).toBe(409);
+    const outOfScope = await send({ ...record, id: "mob_retryObs456", learnerId: "learner-b" });
+    expect(outOfScope.status).toBe(403);
+    expect(DB.observations).toHaveLength(1);
+  });
+});
+
+describe("learner management authorization", () => {
+  it("allows roster reads with a roster grant but denies learner creation without the learners grant", async () => {
+    const DB = new MemoryDb();
+    DB.tenants.push({ id: "tenant-a", name: "School A", school_code: "ET-A", plan: "trial" });
+    DB.staff.push({ id: "staff-a", tenant_id: "tenant-a", name: "Teacher A", username: "teacher", active: 1, must_change_login: 0 });
+    DB.classes.push({ staff_id: "staff-a", stream: "Grade 1 A" });
+    DB.services.push({ staff_id: "staff-a", service: "marks" });
+    const token = "learner-grant-test-token";
+    const tokenHash = toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", textEncoder.encode(token))));
+    DB.staffSessions.push({ token_hash: tokenHash, staff_id: "staff-a", expires_at: new Date(Date.now() + 60_000).toISOString() });
+    const request = (method: "GET" | "POST") => new Request("https://school.example/api/learners", {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
+      },
+      ...(method === "POST" ? { body: JSON.stringify({ name: "Learner One", admissionNo: "A-1", stream: "Grade 1 A" }) } : {}),
+    });
+
+    const roster = await handleApi(request("GET"), { DB }, null);
+    const create = await handleApi(request("POST"), { DB }, null);
+
+    expect(roster.status).toBe(200);
+    expect(create.status).toBe(403);
+    expect(await create.json()).toMatchObject({ code: "SERVICE_DENIED" });
+    expect(DB.learners).toHaveLength(0);
   });
 });
