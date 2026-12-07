@@ -1254,6 +1254,52 @@ export type Database = {
         }
         Relationships: []
       }
+      staff_invites: {
+        Row: {
+          classes_json: string
+          created_at: string
+          created_by: string
+          expires_at: string
+          id: string
+          name: string
+          redeemed_at: string | null
+          revoked_at: string | null
+          services_json: string
+          tenant_id: string
+          token_hash: string
+          username: string
+        }
+        ComputedFields: never
+        Insert: {
+          classes_json: string
+          created_at?: string
+          created_by: string
+          expires_at: string
+          id: string
+          name: string
+          redeemed_at?: string | null
+          revoked_at?: string | null
+          services_json: string
+          tenant_id: string
+          token_hash: string
+          username: string
+        }
+        Update: {
+          classes_json?: string
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          id?: string
+          name?: string
+          redeemed_at?: string | null
+          revoked_at?: string | null
+          services_json?: string
+          tenant_id?: string
+          token_hash?: string
+          username?: string
+        }
+        Relationships: []
+      }
       staff_services: {
         Row: {
           service: string
@@ -1303,6 +1349,7 @@ export type Database = {
           name: string
           owner_sub: string
           plan: string
+          school_code: string
         }
         ComputedFields: never
         Insert: {
@@ -1312,6 +1359,7 @@ export type Database = {
           name: string
           owner_sub: string
           plan?: string
+          school_code: string
         }
         Update: {
           created_at?: string
@@ -1320,6 +1368,7 @@ export type Database = {
           name?: string
           owner_sub?: string
           plan?: string
+          school_code?: string
         }
         Relationships: []
       }
