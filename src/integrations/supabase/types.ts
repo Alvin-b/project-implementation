@@ -909,6 +909,10 @@ export type Database = {
           lesson: number
           lesson_plan_id: string
           remarks: string
+          review_comment: string
+          review_status: string
+          reviewed_at: string
+          reviewed_by: string
           scheme_id: string
           staff_id: string
           strand: string
@@ -934,6 +938,10 @@ export type Database = {
           lesson?: number
           lesson_plan_id?: string
           remarks?: string
+          review_comment?: string
+          review_status?: string
+          reviewed_at?: string
+          reviewed_by?: string
           scheme_id?: string
           staff_id?: string
           strand?: string
@@ -958,6 +966,10 @@ export type Database = {
           lesson?: number
           lesson_plan_id?: string
           remarks?: string
+          review_comment?: string
+          review_status?: string
+          reviewed_at?: string
+          reviewed_by?: string
           scheme_id?: string
           staff_id?: string
           strand?: string

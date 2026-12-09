@@ -142,6 +142,7 @@ export const SERVICES: ServiceDef[] = [
   { id: 'welfare', label: 'Welfare & Textbooks', hint: 'Feeding and textbook issuing; does not grant access to sensitive health or discipline records' },
   { id: 'cbc_health', label: 'Learner Health Records', hint: 'Explicit access to sensitive learner health records' },
   { id: 'cbc_discipline', label: 'Learner Discipline Records', hint: 'Explicit access to sensitive learner discipline records' },
+  { id: 'hod', label: 'HOD Review', hint: 'Sign off other teachers\' records of work (Head of Department)' },
   { id: 'kicd', label: 'KICD Designs', hint: 'Regular & SNE curriculum design library' },
 ];
 

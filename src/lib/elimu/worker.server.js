@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { handleCbc, handleParentPublic } from "./cbc.server.js";
+import { handlePipeline } from "./pipeline.server.js";
 import { handleIntegrationKeys, handleMobilePublic, handleTeacherSchemeGenerate } from "./mobile.server.js";
 import { orderCurriculum, teachingSlots } from "../../elimu/lib/scheme-schedule";
 /* Ported ElimuTrack API (originally a Cloudflare Worker over D1). env.DB is the Postgres shim in d1.server.ts. */
@@ -85,7 +86,8 @@ var SERVICES = [
   "cbc",
   "welfare",
   "cbc_health",
-  "cbc_discipline"
+  "cbc_discipline",
+  "hod"
 ];
 var SERVICE_BY_PATH = {
   "/api/dashboard": "dashboard",
@@ -2537,6 +2539,10 @@ function rowToJson(r) {
     absences: r.absences,
     homework: r.homework,
     remarks: r.remarks,
+    reviewStatus: r.review_status || "pending",
+    reviewedBy: r.reviewed_by || "",
+    reviewedAt: r.reviewed_at || "",
+    reviewComment: r.review_comment || "",
     updatedAt: r.updated_at
   };
 }
@@ -2609,7 +2615,8 @@ async function saveRecordOfWork(env, access, user, body, isUpdate) {
     await env.DB.prepare(
       `UPDATE record_of_work SET day = ?, topic = ?, term = ?, strand = ?, sub_strand = ?, work_covered = ?,
               scheme_id = ?, lesson_plan_id = ?, week = ?, lesson = ?, class_size = ?, absences = ?,
-              homework = ?, remarks = ?, updated_at = datetime('now') WHERE id = ? AND tenant_id = ?`
+              homework = ?, remarks = ?, review_status = 'pending',
+              updated_at = datetime('now') WHERE id = ? AND tenant_id = ?`
     ).bind(day, values[0], term, ...values.slice(1), id2, access.tenant.id).run();
     return json2({ ok: true });
   }
@@ -4081,6 +4088,10 @@ export async function handleApi(request, env, user) {
   {
     const cbcRes = await handleCbc(path, method, body, q, env, access, author, { json2, err, uuid, assertLearnersInScope, toCsv, sha256Hex });
     if (cbcRes) return cbcRes;
+  }
+  {
+    const pipeRes = await handlePipeline(path, method, body, q, env, access, author, { json2, err, uuid });
+    if (pipeRes) return pipeRes;
   }
   if (path === "/api/lesson-plans/sync" && method === "POST") return syncLessonPlans(env, access, author, body.items);
   if (path === "/api/records-of-work/sync" && method === "POST") return syncRecordsOfWork(env, access, author, body.items);

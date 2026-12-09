@@ -471,6 +471,44 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
     ctx.navigate('recordwork');
   };
 
+  const [pipelineBusy, setPipelineBusy] = useState('');
+
+  // One click: build the lesson plan from this scheme lesson (KICD outcomes,
+  // inquiry question, resources and experiences), or log it as taught.
+  const runPipeline = async (row: SchemeRow, step: 'plan' | 'taught') => {
+    setPipelineBusy(`${step}:${row.id}`);
+    try {
+      await api.post(`/api/pipeline/${step}`, { schemeId: row.id });
+      ctx.toast(step === 'plan'
+        ? `Lesson plan ready for Week ${row.week}, Lesson ${row.lesson || 1}`
+        : `Week ${row.week}, Lesson ${row.lesson || 1} marked as taught`, 'ok');
+      await load();
+    } catch (e) {
+      ctx.toast(e instanceof ApiError ? e.message : 'Could not complete that step', 'err');
+    } finally {
+      setPipelineBusy('');
+    }
+  };
+
+  const planAll = async () => {
+    const pending = visible.filter((r) => !r.lessonPlanId);
+    if (!pending.length) return;
+    setPipelineBusy('plan:all');
+    let made = 0;
+    try {
+      for (const row of pending) {
+        await api.post('/api/pipeline/plan', { schemeId: row.id });
+        made++;
+      }
+      ctx.toast(`${made} lesson plan${made === 1 ? '' : 's'} prepared from the scheme`, 'ok');
+    } catch (e) {
+      ctx.toast(`${made} prepared; then: ${e instanceof ApiError ? e.message : 'an error occurred'}`, 'err');
+    } finally {
+      setPipelineBusy('');
+      await load();
+    }
+  };
+
   const schoolName = ctx.session.tenant?.name || 'SCHOOL NAME';
   const teacherName = ctx.session.staff?.name || ctx.session.user?.name || "TEACHER'S NAME";
   const schemeTitle = `${grade} ${subjectName(filterSubject)} schemes of work ${termLabel(filterTerm)}`;
@@ -844,6 +882,16 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
                         <td className="border border-slate-700 px-2 py-2 whitespace-pre-line text-slate-300">{row.remarks}</td>
                         <td className="no-print border border-slate-700 px-2 py-2">
                           <div className="flex flex-col gap-1">
+                            {!row.lessonPlanId && (
+                              <Button className={btnGhost} disabled={!!pipelineBusy} onClick={() => void runPipeline(row, 'plan')} title="Build the lesson plan from this scheme lesson">
+                                <Sparkles className="w-3 h-3" /> {pipelineBusy === `plan:${row.id}` ? 'Preparing…' : 'Auto plan'}
+                              </Button>
+                            )}
+                            {!row.recordOfWorkId && (
+                              <Button className={btnGhost} disabled={!!pipelineBusy} onClick={() => void runPipeline(row, 'taught')} title="Log this lesson in the record of work as taught today">
+                                <Check className="w-3 h-3" /> {pipelineBusy === `taught:${row.id}` ? 'Saving…' : 'Mark taught'}
+                              </Button>
+                            )}
                             <Button className={btnGhost} onClick={() => prepareLessonPlan(row)} title="Prepare lesson plan">
                               <BookOpen className="w-3 h-3" /> {row.lessonPlanId ? 'Open plan' : 'Plan'}
                             </Button>
@@ -870,6 +918,11 @@ export default function Schemes({ ctx }: { ctx: AppCtx }) {
               <span>{visible.filter((r) => r.lessonPlanId).length} with lesson plans</span>
               <span>·</span>
               <span>{visible.filter((r) => r.recordOfWorkId).length} recorded as taught</span>
+              {visible.some((r) => !r.lessonPlanId) && (
+                <Button className={`${btnGhost} no-print`} disabled={!!pipelineBusy} onClick={() => void planAll()}>
+                  <Sparkles className="w-3 h-3" /> {pipelineBusy === 'plan:all' ? 'Preparing plans…' : 'Auto-plan all lessons'}
+                </Button>
+              )}
             </div>
           </div>
         )}
