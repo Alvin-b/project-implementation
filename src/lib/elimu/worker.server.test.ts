@@ -148,6 +148,27 @@ class MemoryDb {
     }
     if (sql.includes("FROM kicd_designs")) return { results: this.kicdDesigns };
     if (sql.includes("FROM scheme_rows")) return { results: this.schemeRows };
+    if (sql.includes("FROM lesson_plans WHERE tenant_id = ?")) {
+      let rows = this.lesson_plans.filter((item) => item.tenant_id === params[0]);
+      const scopePlaceholderSql = sql.match(/stream IN \(([^)]*)\)/)?.[1] || "";
+      const scopedStreams = (scopePlaceholderSql.match(/\?/g) || []).length;
+      let bindIndex = 1;
+      if (scopedStreams) {
+        const allowedStreams = new Set(params.slice(bindIndex, bindIndex + scopedStreams));
+        bindIndex += scopedStreams;
+        rows = rows.filter((item) => allowedStreams.has(item.stream));
+      }
+      if (sql.includes("AND 1 = 0")) rows = [];
+      if (sql.includes("AND stream = ?")) {
+        const requestedStream = params[bindIndex++];
+        rows = rows.filter((item) => item.stream === requestedStream);
+      }
+      if (sql.includes("AND subject_id = ?")) {
+        const subjectId = params[bindIndex];
+        rows = rows.filter((item) => item.subject_id === subjectId);
+      }
+      return { results: rows };
+    }
     if (sql.includes("SELECT id FROM learners WHERE tenant_id = ? AND id IN (")) {
       const idInClause = sql.match(/id IN \(([^)]*)\)/)?.[1] || "";
       const idCount = (idInClause.match(/\?/g) || []).length;
@@ -598,6 +619,40 @@ describe("production request and review validation", () => {
     const taught = await send("/api/pipeline/taught", { schemeId: "scheme-date-test", day: "not-a-date" });
     expect(taught.status).toBe(400);
     expect(DB.record_of_work).toHaveLength(0);
+  });
+
+  it("filters mobile lesson-plan read-back by stream and subject without escaping teacher scope", async () => {
+    const { DB, token } = await teacherDb(["lesson_plans"]);
+    DB.lesson_plans.push(
+      {
+        id: "lp_sync_mobile-plan-001", tenant_id: "tenant-a", staff_id: "staff-a", author: "Teacher A",
+        stream: "Grade 1 A", subject_id: "math_p", lesson_date: "2026-12-12", topic: "Whole Numbers",
+        sub_strand: "Counting", scheme_id: "scheme-1", term: "Term 1", week: 1, lesson: 2,
+        strand: "Numbers", content: JSON.stringify({ sec1: "Count objects", sec2: "How many?" }), updated_at: "2026-12-12",
+      },
+      {
+        id: "wrong-stream", tenant_id: "tenant-a", staff_id: "staff-a", author: "Teacher A",
+        stream: "Grade 2 B", subject_id: "math_p", lesson_date: "2026-12-12", topic: "Out of scope",
+        content: "{}",
+      },
+      {
+        id: "wrong-subject", tenant_id: "tenant-a", staff_id: "staff-a", author: "Teacher A",
+        stream: "Grade 1 A", subject_id: "eng_p", lesson_date: "2026-12-12", topic: "English",
+        content: "{}",
+      },
+    );
+    const response = await handleApi(new Request(
+      "https://school.example/api/lesson-plans?stream=Grade%201%20A&subject=math_p",
+      { headers: { Authorization: `Bearer ${token}` } },
+    ), { DB }, null);
+
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.plans).toHaveLength(1);
+    expect(result.plans[0]).toMatchObject({
+      id: "lp_sync_mobile-plan-001", stream: "Grade 1 A", subjectId: "math_p",
+      content: { sec1: "Count objects", sec2: "How many?" },
+    });
   });
 
   it("prevalidates every HOD review ID and self-review restriction before applying the batch", async () => {

@@ -1663,14 +1663,28 @@ function parseContent(value) {
   }
   return content;
 }
-async function listLessonPlans(env, access) {
+async function listLessonPlans(env, access, q) {
   const scope = scopeClause(access);
+  const filters = [];
+  const binds = [access.tenant.id, ...scope.binds];
+  const stream = String(q.get("stream") || "").trim();
+  if (stream) {
+    filters.push(" AND stream = ?");
+    binds.push(stream);
+  }
+  const requestedSubject = String(q.get("subject") || q.get("subjectId") || "").trim();
+  if (requestedSubject) {
+    const subjectId = resolveSyncSubject(requestedSubject, stream);
+    if (!subjectId) return [];
+    filters.push(" AND subject_id = ?");
+    binds.push(subjectId);
+  }
   const res = await env.DB.prepare(
     `SELECT id, staff_id, author, stream, subject_id, lesson_date, topic, sub_strand,
             scheme_id, term, week, lesson, strand, content, updated_at
-       FROM lesson_plans WHERE tenant_id = ?${scope.clause}
+       FROM lesson_plans WHERE tenant_id = ?${scope.clause}${filters.join("")}
       ORDER BY lesson_date DESC, stream, topic LIMIT 300`
-  ).bind(access.tenant.id, ...scope.binds).all();
+  ).bind(...binds).all();
   return res.results.map((r) => ({
     id: r.id,
     staffId: r.staff_id,
@@ -4175,7 +4189,7 @@ export async function handleApi(request, env, user) {
   if (path === "/api/lesson-plans") {
     if (method === "GET") {
       const template = await getTemplate(env, tenant.id);
-      return json2({ template, plans: await listLessonPlans(env, access) });
+      return json2({ template, plans: await listLessonPlans(env, access, q) });
     }
     if (method === "POST") return saveLessonPlan(env, access, user, body);
     if (method === "PUT") return updateLessonPlan(env, access, user, body);
