@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Calendar, Edit, Trash2, Printer, Save, X, Link2 } from 'lucide-react';
+import { Calendar, Edit, Trash2, Printer, Save, X, Link2, CheckCircle2, Undo2 } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import type { AppCtx } from '../lib/context';
 import type { KicdDesign, SchemeRow } from '../lib/types';
@@ -34,7 +34,18 @@ interface RowData extends Omit<RowForm, 'schemeId' | 'lessonPlanId'> {
   author: string;
   staffId: string;
   updatedAt: string;
+  reviewStatus?: 'pending' | 'approved' | 'returned';
+  reviewedBy?: string;
+  reviewedAt?: string;
+  reviewComment?: string;
 }
+
+const REVIEW_BADGE: Record<string, string> = {
+  pending: 'bg-amber-100 text-amber-800 border-amber-300',
+  approved: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+  returned: 'bg-rose-100 text-rose-800 border-rose-300',
+};
+const REVIEW_LABEL: Record<string, string> = { pending: 'Awaiting sign-off', approved: 'Approved', returned: 'Returned' };
 
 interface BookRow {
   key: string;
@@ -108,10 +119,32 @@ export default function RecordOfWork({ ctx }: { ctx: AppCtx }) {
 
   useEffect(() => { void load(); }, [load]);
 
+  const isReviewer = ctx.session.role === 'admin' || (ctx.session.services || []).includes('hod');
+  const [reviewFilter, setReviewFilter] = useState('');
+  const [reviewBusy, setReviewBusy] = useState('');
+  const review = async (ids: string[], status: 'approved' | 'returned' | 'pending') => {
+    if (!ids.length) return;
+    let comment = '';
+    if (status === 'returned') {
+      comment = (window.prompt('What should the teacher correct?') || '').trim();
+      if (!comment) return;
+    }
+    setReviewBusy(ids.length > 1 ? 'all' : ids[0]);
+    try {
+      const res = await api.post<{ updated: number }>('/api/pipeline/review', { ids, status, comment });
+      ctx.toast(status === 'approved' ? `${res.updated} record(s) approved` : status === 'returned' ? 'Record returned to teacher' : 'Sign-off cleared');
+      await load();
+    } catch (err) {
+      ctx.toast(err instanceof ApiError ? err.message : 'Could not update sign-off', 'err');
+    } finally {
+      setReviewBusy('');
+    }
+  };
+
   const filterRows = (list: RowData[]) =>
     list.filter((r) => {
       if (ctx.session.streams !== null && !ctx.session.streams.includes(r.stream)) return false;
-      if (ctx.session.role === 'admin') return true;
+      if (isReviewer) return true;
       return !r.staffId || r.staffId === ctx.session.staff?.id;
     });
 
@@ -166,7 +199,7 @@ export default function RecordOfWork({ ctx }: { ctx: AppCtx }) {
 
   // A record book shows the scheme lessons themselves, with the teacher's
   // date, work covered, reflection and signature added after the lesson.
-  const bookRows = useMemo(() => {
+  const bookRowsMemo = useMemo(() => {
     const used = new Set<string>();
     const result: BookRow[] = schemeLessons.map((scheme) => {
       const record = filtered.find((r) => r.schemeId === scheme.id)
@@ -214,6 +247,10 @@ export default function RecordOfWork({ ctx }: { ctx: AppCtx }) {
     }
     return result;
   }, [schemeLessons, filtered, termOf]);
+  const bookRows = bookRowsMemo;
+  const visibleRows = reviewFilter
+    ? bookRows.filter((r) => r.record && (r.record.reviewStatus || 'pending') === reviewFilter)
+    : bookRows;
 
   const enrichScheme = async (scheme: SchemeRow): Promise<SchemeRow> => {
     if (scheme.outcomes || scheme.experiences) return scheme;
@@ -419,7 +456,7 @@ export default function RecordOfWork({ ctx }: { ctx: AppCtx }) {
       {error && <ErrorNote message={error} />}
 
       <Panel title="Record book" icon={<Calendar className="w-4 h-4" />}>
-        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-4">
           <div>
             <label className={labelCls} htmlFor="rw-stream">Class</label>
             <select
@@ -459,7 +496,32 @@ export default function RecordOfWork({ ctx }: { ctx: AppCtx }) {
               {termOptions.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           </div>
+          <div>
+            <label className={labelCls} htmlFor="rw-review">Sign-off</label>
+            <select
+              id="rw-review"
+              className={selectCls}
+              value={reviewFilter}
+              onChange={(e) => { setReviewFilter(e.target.value); clearEditor(); }}
+            >
+              <option value="">All lessons</option>
+              <option value="pending">Awaiting sign-off</option>
+              <option value="approved">Approved</option>
+              <option value="returned">Returned</option>
+            </select>
+          </div>
         </div>
+        {isReviewer && (() => {
+          const pendingIds = visibleRows.filter((r) => r.record && (r.record.reviewStatus || 'pending') === 'pending' && r.record.staffId !== ctx.session.staff?.id).map((r) => r.record!.id);
+          return pendingIds.length > 0 ? (
+            <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+              <span>{pendingIds.length} recorded lesson(s) awaiting your sign-off</span>
+              <button className={btnPrimary} disabled={!!reviewBusy} onClick={() => void review(pendingIds, 'approved')}>
+                <CheckCircle2 className="w-3 h-3" /> {reviewBusy === 'all' ? 'Approving…' : 'Approve all shown'}
+              </button>
+            </div>
+          ) : null;
+        })()}
 
         {loading ? (
           <Loading label="Loading records" />
@@ -498,7 +560,7 @@ export default function RecordOfWork({ ctx }: { ctx: AppCtx }) {
                 </tr>
               </thead>
               <tbody>
-                {bookRows.map((row) => {
+                {visibleRows.map((row) => {
                   const active = form !== null && editingKey === row.key;
                   return (
                     <tr key={row.key} className={active ? 'bg-amber-50' : 'odd:bg-slate-50'}>
@@ -564,7 +626,23 @@ export default function RecordOfWork({ ctx }: { ctx: AppCtx }) {
                           />
                         ) : <span className="whitespace-pre-line">{row.remarks || '—'}</span>}
                       </td>
-                      <td className={cell}>{row.author || (row.day ? teacherName : '') || '—'}</td>
+                      <td className={cell}>
+                        {row.author || (row.day ? teacherName : '') || '—'}
+                        {row.record && (() => {
+                          const st = row.record.reviewStatus || 'pending';
+                          return (
+                            <div className="mt-1 space-y-0.5">
+                              <span className={`inline-block rounded border px-1 py-0.5 text-[8px] font-semibold ${REVIEW_BADGE[st]}`}>{REVIEW_LABEL[st]}</span>
+                              {st !== 'pending' && row.record.reviewedBy && (
+                                <span className="block text-[8px] text-slate-500">{row.record.reviewedBy}{row.record.reviewedAt ? ` · ${displayDate(row.record.reviewedAt.slice(0, 10))}` : ''}</span>
+                              )}
+                              {st === 'returned' && row.record.reviewComment && (
+                                <span className="block text-[8px] italic text-rose-700">“{row.record.reviewComment}”</span>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </td>
                       <td className="no-print border border-slate-700 px-2 py-2">
                         {active ? (
                           <div className="flex flex-col gap-1">
@@ -580,6 +658,22 @@ export default function RecordOfWork({ ctx }: { ctx: AppCtx }) {
                             <button className={btnGhost} onClick={() => openBookRow(row)}>
                               <Edit className="w-3 h-3" /> {row.record ? 'Edit' : 'Record'}
                             </button>
+                            {row.record && isReviewer && row.record.staffId !== ctx.session.staff?.id && (
+                              (row.record.reviewStatus || 'pending') === 'approved' ? (
+                                <button className={btnGhost} disabled={!!reviewBusy} onClick={() => void review([row.record!.id], 'pending')}>
+                                  <Undo2 className="w-3 h-3" /> Undo
+                                </button>
+                              ) : (
+                                <>
+                                  <button className={btnPrimary} disabled={!!reviewBusy} onClick={() => void review([row.record!.id], 'approved')}>
+                                    <CheckCircle2 className="w-3 h-3" /> Approve
+                                  </button>
+                                  <button className={btnGhost} disabled={!!reviewBusy} onClick={() => void review([row.record!.id], 'returned')}>
+                                    <Undo2 className="w-3 h-3" /> Return
+                                  </button>
+                                </>
+                              )
+                            )}
                             {row.record && (
                               <button className={btnGhost} onClick={() => void remove(row.record!.id)}>
                                 <Trash2 className="w-3 h-3" /> Delete
