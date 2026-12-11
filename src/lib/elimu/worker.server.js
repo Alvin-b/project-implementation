@@ -4123,6 +4123,7 @@ export async function handleApi(request, env, user) {
   if (path === "/api/timetable/entry" && method === "POST") return saveTimetableEntry(env, access, body);
   if (path === "/api/timetable/entry" && method === "DELETE") return deleteTimetableEntry(env, access, body);
   if (path === "/api/timetable/periods" && method === "PUT") return saveTimetablePeriods(env, access, body);
+  if (path === "/api/records-of-work" && method === "GET") return json2({ rows: await listRecordOfWork(env, access, q), records: await listRecordOfWork(env, access, q) });
   if (path === "/api/recordwork") {
     if (method === "GET") return json2({ rows: await listRecordOfWork(env, access, q) });
     if (method === "POST") return saveRecordOfWork(env, access, user, body, false);

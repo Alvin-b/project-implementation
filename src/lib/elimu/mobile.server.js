@@ -303,7 +303,7 @@ export async function handleTeacherSchemeGenerate(body, env, access, user, h) {
       stream: input.stream, grade, subjectId: input.subjectId, term: input.term,
       saved: true, fittedToTerm: input.fitToTerm, generatedLessons: 0,
       skippedExisting, unmatchedSelections: unmatched,
-      created: 0, skipped: skippedExisting, repaired: 0, syncedIds: [], rows: [],
+      created: 0, skipped: skippedExisting, repaired: 0, syncedIds: [], rows: [], generatedRows: [],
       alreadyPresent: true,
     });
   }
@@ -350,6 +350,7 @@ export async function handleTeacherSchemeGenerate(body, env, access, user, h) {
     generatedLessons: rows.length, skippedExisting, unmatchedSelections: unmatched,
     ...saved,
     rows: rows.map((row, index) => ({ id: saved.ids?.[index] || "", ...row })),
+    generatedRows: rows.map((row, index) => ({ id: saved.ids?.[index] || "", ...row })),
   }, { status: saved.created ? 201 : 200 });
 }
 
