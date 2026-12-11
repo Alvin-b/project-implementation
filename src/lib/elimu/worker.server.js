@@ -63,6 +63,54 @@ var json2 = (body, init = {}) => new Response(JSON.stringify(body), {
 });
 var err = (status, code, message2) => json2({ error: message2, code }, { status });
 var uuid = () => crypto.randomUUID();
+var MAX_API_JSON_BODY_BYTES = 8 * 1024 * 1024;
+async function readApiJsonBody(request) {
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength !== null) {
+    const parsedLength = Number(declaredLength);
+    if (!Number.isFinite(parsedLength) || parsedLength < 0) {
+      return { response: err(400, "INVALID_JSON", "Invalid request body length") };
+    }
+    if (parsedLength > MAX_API_JSON_BODY_BYTES) {
+      return { response: err(413, "REQUEST_TOO_LARGE", "Request body exceeds the 8 MB limit") };
+    }
+  }
+  if (!request.body) return { body: {} };
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_API_JSON_BODY_BYTES) {
+        await reader.cancel();
+        return { response: err(413, "REQUEST_TOO_LARGE", "Request body exceeds the 8 MB limit") };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { response: err(400, "INVALID_JSON", "Could not read the request body") };
+  }
+  if (!size) return { body: {} };
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let body;
+  try {
+    body = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return { response: err(400, "INVALID_JSON", "Request body must be valid JSON") };
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { response: err(400, "INVALID_JSON", "Request body must be a JSON object") };
+  }
+  return { body };
+}
 function planOf(tenant) {
   return PLAN_SPECS[tenant.plan] || PLAN_SPECS.trial;
 }
@@ -720,12 +768,27 @@ async function saveMarks(env, access, items) {
 }
 async function saveAttendance(env, access, items) {
   if (!Array.isArray(items) || items.length === 0) return err(400, "VALIDATION", "No attendance supplied");
+  if (items.length > 200) return err(400, "VALIDATION", "A maximum of 200 attendance records can be synced at once");
+  const seen = new Set();
+  for (const item of items) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return err(400, "VALIDATION", "Each attendance record must be an object");
+    const learnerId = typeof item.learnerId === "string" ? item.learnerId.trim() : "";
+    if (!learnerId) return err(400, "VALIDATION", "Each attendance record must include a learner ID");
+    if (item.status !== "present" && item.status !== "absent") return err(400, "VALIDATION", "Attendance status must be present or absent");
+    const day = item.day;
+    if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00.000Z`)) || new Date(`${day}T00:00:00.000Z`).toISOString().slice(0, 10) !== day) {
+      return err(400, "VALIDATION", "Attendance day must be a valid YYYY-MM-DD date");
+    }
+    const key = `${learnerId}|${day}`;
+    if (seen.has(key)) return err(400, "VALIDATION", "A learner may appear only once per attendance day");
+    seen.add(key);
+  }
   const denied = await assertLearnersInScope(env, access, items.map((i) => i.learnerId));
   if (denied) return denied;
   const tenant = access.tenant;
   const stmts = [];
   for (const item of items) {
-    const status = item.status === "absent" ? "absent" : "present";
+    const status = item.status;
     stmts.push(
       env.DB.prepare(
         `INSERT INTO attendance (tenant_id, learner_id, day, status)
@@ -3954,7 +4017,20 @@ export async function handleApi(request, env, user) {
       !isSameOriginRequest(request, url.origin) && !isSameOriginRequest(request, env.APP_ORIGIN)) {
     return err(403, "BAD_ORIGIN", "Cross-origin request rejected");
   }
-  const body = mutating ? await request.json().catch(() => ({})) : {};
+  const openAuthRoutes = new Set(["/api/auth/login", "/api/auth/accept-invite", "/api/auth/admin-login", "/api/auth/admin-register"]);
+  const isPublicHandler = path.startsWith("/api/public/") || path === "/api/parent/view" || path === "/api/parent/ack";
+  let access = null;
+  if (mutating && !openAuthRoutes.has(path) && !isPublicHandler) {
+    if (!user) user = await adminUserFromRequest(env, request);
+    access = await accessFor(env, user, request);
+    if (!access) return err(401, "UNAUTHENTICATED", "Sign in required");
+    if (access.staff && access.staff.must_change_login && path !== "/api/auth/change-login" && path !== "/api/auth/logout") {
+      return err(403, "MUST_CHANGE_LOGIN", "Change your initial login before continuing");
+    }
+  }
+  const parsedBody = mutating ? await readApiJsonBody(request) : { body: {} };
+  if (parsedBody.response) return parsedBody.response;
+  const body = parsedBody.body;
   const q = url.searchParams;
   const mobileRes = await handleMobilePublic(request, path, method, body, q, env, {
     json2, err, sha256Hex, uuid, schemeToJson, saveSchemeBulk, ensureKicdLibrary,
@@ -3974,7 +4050,7 @@ export async function handleApi(request, env, user) {
     const parentRes = await handleParentPublic(path, method, body, q, env, { json2, err, sha256Hex });
     if (parentRes) return parentRes;
   }
-  const access = await accessFor(env, user, request);
+  if (!access) access = await accessFor(env, user, request);
   if (!access) return err(401, "UNAUTHENTICATED", "Sign in required");
   const tenant = access.tenant;
   const spec = access.spec;

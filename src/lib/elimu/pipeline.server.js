@@ -5,6 +5,10 @@
 export const REVIEW_STATUSES = ["pending", "approved", "returned"];
 
 const today = () => new Date().toISOString().slice(0, 10);
+const isValidIsoDate = (value) => typeof value === "string" &&
+  /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`)) &&
+  new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value;
 const bullets = (text) =>
   String(text || "").split(/\n|•|;/).map((s) => s.trim()).filter(Boolean);
 
@@ -66,7 +70,8 @@ export async function handlePipeline(path, method, body, q, env, access, author,
       .bind(access.tenant.id, s.id).first();
     if (existing) return json2({ planId: existing.id, created: false });
     const id = `lp_${uuid()}`;
-    const lessonDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.lessonDate || "")) ? body.lessonDate : today();
+    const lessonDate = body.lessonDate == null || body.lessonDate === "" ? today() : body.lessonDate;
+    if (!isValidIsoDate(lessonDate)) return err(400, "VALIDATION", "Lesson date must be a valid YYYY-MM-DD date");
     await env.DB.prepare(
       `INSERT INTO lesson_plans (id, tenant_id, staff_id, author, stream, subject_id, lesson_date, topic, sub_strand,
               scheme_id, term, week, lesson, strand, content)
@@ -88,7 +93,8 @@ export async function handlePipeline(path, method, body, q, env, access, author,
     if (existing) return json2({ recordId: existing.id, created: false });
     const plan = await env.DB.prepare("SELECT id FROM lesson_plans WHERE tenant_id = ? AND scheme_id = ? LIMIT 1")
       .bind(access.tenant.id, s.id).first();
-    const day = /^\d{4}-\d{2}-\d{2}$/.test(String(body.day || "")) ? body.day : today();
+    const day = body.day == null || body.day === "" ? today() : body.day;
+    if (!isValidIsoDate(day)) return err(400, "VALIDATION", "Record date must be a valid YYYY-MM-DD date");
     const id = `row_${uuid()}`;
     await env.DB.prepare(
       `INSERT INTO record_of_work (id, tenant_id, staff_id, author, stream, subject_id, term, day, topic,
@@ -109,24 +115,27 @@ export async function handlePipeline(path, method, body, q, env, access, author,
     if (!REVIEW_STATUSES.includes(status)) return err(400, "VALIDATION", "Choose approved, returned or pending");
     const comment = String(body.comment || "").trim().slice(0, 1000);
     if (status === "returned" && !comment) return err(400, "VALIDATION", "Add a comment telling the teacher what to correct");
-    const ids = (Array.isArray(body.ids) ? body.ids : [body.id]).map(String).filter(Boolean).slice(0, 200);
+    const rawIds = Array.isArray(body.ids) ? body.ids : body.id == null ? [] : [body.id];
+    if (rawIds.length > 200) return err(400, "VALIDATION", "A maximum of 200 records can be reviewed at once");
+    if (rawIds.some((id) => typeof id !== "string" || !id.trim())) return err(400, "VALIDATION", "Record IDs must be non-empty strings");
+    const ids = [...new Set(rawIds.map((id) => id.trim()))];
     if (!ids.length) return err(400, "VALIDATION", "Choose at least one record");
     const reviewer = status === "pending" ? "" : author;
     const at = status === "pending" ? "" : new Date().toISOString().slice(0, 19).replace("T", " ");
-    let updated = 0;
-    for (const id of ids) {
-      const r = await env.DB.prepare("SELECT id, stream, staff_id FROM record_of_work WHERE id = ? AND tenant_id = ?")
-        .bind(id, access.tenant.id).first();
-      if (!r) continue;
-      if (access.role !== "admin" && staffId && r.staff_id === staffId) {
-        return err(403, "FORBIDDEN", "You cannot sign off your own record of work");
-      }
-      await env.DB.prepare(
-        "UPDATE record_of_work SET review_status = ?, reviewed_by = ?, reviewed_at = ?, review_comment = ? WHERE id = ? AND tenant_id = ?"
-      ).bind(status, reviewer, at, comment, id, access.tenant.id).run();
-      updated++;
+    const placeholders = ids.map(() => "?").join(", ");
+    const rows = await env.DB.prepare(
+      `SELECT id, stream, staff_id FROM record_of_work WHERE tenant_id = ? AND id IN (${placeholders})`
+    ).bind(access.tenant.id, ...ids).all();
+    const records = rows.results || [];
+    if (records.length !== ids.length) return err(404, "NOT_FOUND", "One or more records of work could not be found");
+    if (access.role !== "admin" && staffId && records.some((record) => record.staff_id === staffId)) {
+      return err(403, "FORBIDDEN", "You cannot sign off your own record of work");
     }
-    return json2({ ok: true, updated });
+    const statements = ids.map((id) => env.DB.prepare(
+        "UPDATE record_of_work SET review_status = ?, reviewed_by = ?, reviewed_at = ?, review_comment = ? WHERE id = ? AND tenant_id = ?"
+      ).bind(status, reviewer, at, comment, id, access.tenant.id));
+    await env.DB.batch(statements);
+    return json2({ ok: true, updated: ids.length });
   }
 
   if (path === "/api/pipeline/status" && method === "GET") {

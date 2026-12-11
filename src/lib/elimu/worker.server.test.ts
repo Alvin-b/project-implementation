@@ -49,6 +49,7 @@ class MemoryDb {
   staffSessions: any[] = [];
   invitations: any[] = [];
   learners: any[] = [];
+  attendance: any[] = [];
   observations: any[] = [];
   lesson_plans: any[] = [];
   record_of_work: any[] = [];
@@ -96,6 +97,15 @@ class MemoryDb {
     }
     if (sql.includes("SELECT name, stream FROM learners WHERE id = ? AND tenant_id = ?")) {
       return this.learners.find((item) => item.id === params[0] && item.tenant_id === params[1]) || null;
+    }
+    if (sql.includes("SELECT * FROM scheme_rows WHERE id = ? AND tenant_id = ?")) {
+      return this.schemeRows.find((item) => item.id === params[0] && item.tenant_id === params[1]) || null;
+    }
+    if (sql.includes("SELECT id FROM lesson_plans WHERE tenant_id = ? AND scheme_id = ?")) {
+      return this.lesson_plans.find((item) => item.tenant_id === params[0] && item.scheme_id === params[1]) || null;
+    }
+    if (sql.includes("SELECT id FROM record_of_work WHERE tenant_id = ? AND scheme_id = ?")) {
+      return this.record_of_work.find((item) => item.tenant_id === params[0] && item.scheme_id === params[1]) || null;
     }
     if (sql.includes("SELECT COUNT(*) AS n FROM kicd_designs")) return { n: 2000 };
     const syncedTable = sql.match(/FROM (lesson_plans|record_of_work|cbc_records) WHERE id = \? AND tenant_id = \?/);
@@ -145,6 +155,12 @@ class MemoryDb {
       const streams = new Set(params.slice(1 + idCount));
       return { results: this.learners.filter((item) => item.tenant_id === params[0] && ids.has(item.id) && streams.has(item.stream)).map(({ id }) => ({ id })) };
     }
+    if (sql.includes("SELECT id, stream, staff_id FROM record_of_work WHERE tenant_id = ? AND id IN (")) {
+      const idInClause = sql.match(/id IN \(([^)]*)\)/)?.[1] || "";
+      const idCount = (idInClause.match(/\?/g) || []).length;
+      const ids = new Set(params.slice(1, 1 + idCount));
+      return { results: this.record_of_work.filter((item) => item.tenant_id === params[0] && ids.has(item.id)).map(({ id, stream, staff_id }) => ({ id, stream, staff_id })) };
+    }
     return { results: [] };
   }
 
@@ -184,6 +200,15 @@ class MemoryDb {
         throw new Error("UNIQUE violation");
       }
       this.observations.push({ id, tenant_id, learner_id, day, note, author });
+    } else if (sql.startsWith("INSERT INTO attendance")) {
+      const [tenant_id, learner_id, day, status] = params;
+      const existing = this.attendance.find((item) => item.tenant_id === tenant_id && item.learner_id === learner_id && item.day === day);
+      if (existing) existing.status = status;
+      else this.attendance.push({ tenant_id, learner_id, day, status });
+    } else if (sql.startsWith("UPDATE record_of_work SET review_status")) {
+      const [review_status, reviewed_by, reviewed_at, review_comment, id, tenant_id] = params;
+      const record = this.record_of_work.find((item) => item.id === id && item.tenant_id === tenant_id);
+      if (record) Object.assign(record, { review_status, reviewed_by, reviewed_at, review_comment });
     } else if (sql.startsWith("INSERT INTO scheme_rows")) {
       const columns = sql.match(/\(([^)]+)\)\s*VALUES/)?.[1]?.split(/,\s*/) || [];
       const row = Object.fromEntries(columns.map((column, index) => [column, params[index]]));
@@ -489,5 +514,114 @@ describe("authenticated scheme generation route smoke test", () => {
     const outOfScope = await send("Grade 2 B");
     expect(outOfScope.status).toBe(403);
     expect(DB.schemeRows).toHaveLength(1);
+  });
+});
+
+describe("production request and review validation", () => {
+  async function teacherDb(services: string[]) {
+    const DB = new MemoryDb();
+    DB.tenants.push({ id: "tenant-a", name: "School A", school_code: "ET-A", plan: "trial" });
+    DB.staff.push({ id: "staff-a", tenant_id: "tenant-a", name: "Teacher A", username: "teacher", active: 1, must_change_login: 0 });
+    DB.classes.push({ staff_id: "staff-a", stream: "Grade 1 A" });
+    services.forEach((service) => DB.services.push({ staff_id: "staff-a", service }));
+    DB.learners.push({ id: "learner-a", tenant_id: "tenant-a", name: "Learner A", stream: "Grade 1 A" });
+    const token = `validation-test-${services.join("-")}`;
+    const tokenHash = toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", textEncoder.encode(token))));
+    DB.staffSessions.push({ token_hash: tokenHash, staff_id: "staff-a", expires_at: new Date(Date.now() + 60_000).toISOString() });
+    const send = (path: string, body: unknown) => handleApi(new Request(`https://school.example${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    }), { DB }, null);
+    return { DB, token, send };
+  }
+
+  it("rejects oversized and malformed JSON requests", async () => {
+    const { DB, token } = await teacherDb(["attendance"]);
+    const unauthenticated = await handleApi(new Request("https://school.example/api/attendance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "https://school.example" },
+      body: "{",
+    }), { DB }, null);
+    expect(unauthenticated.status).toBe(401);
+
+    const tooLarge = await handleApi(new Request("https://school.example/api/attendance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "Content-Length": String(8 * 1024 * 1024 + 1) },
+      body: "{}",
+    }), { DB }, null);
+    expect(tooLarge.status).toBe(413);
+
+    const malformed = await handleApi(new Request("https://school.example/api/attendance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: "{",
+    }), { DB }, null);
+    expect(malformed.status).toBe(400);
+    expect(DB.attendance).toHaveLength(0);
+  });
+
+  it("rejects any invalid attendance item before writing the valid items in that batch", async () => {
+    const { DB, send } = await teacherDb(["attendance"]);
+    const mixed = await send("/api/attendance", { items: [
+      { learnerId: "learner-a", day: "2026-12-12", status: "present" },
+      { learnerId: "learner-a", day: "2026-12-13", status: "excused" },
+    ] });
+    expect(mixed.status).toBe(400);
+    expect(DB.attendance).toHaveLength(0);
+
+    const invalidDate = await send("/api/attendance", { items: [
+      { learnerId: "learner-a", day: "2026-02-30", status: "absent" },
+    ] });
+    expect(invalidDate.status).toBe(400);
+    expect(DB.attendance).toHaveLength(0);
+
+    const tooMany = await send("/api/attendance", { items: Array.from({ length: 201 }, (_, index) => ({
+      learnerId: "learner-a", day: `2026-12-${String(index + 1).padStart(2, "0")}`, status: "present",
+    })) });
+    expect(tooMany.status).toBe(400);
+    expect(DB.attendance).toHaveLength(0);
+  });
+
+  it("rejects impossible dates for pipeline plan and taught writes without creating records", async () => {
+    const { DB, send } = await teacherDb(["lesson_plans", "recordwork"]);
+    DB.schemeRows.push({
+      id: "scheme-date-test", tenant_id: "tenant-a", stream: "Grade 1 A", subject_id: "math_p",
+      term: "Term 1", week: 1, lesson: 1, strand: "Numbers", sub_strand: "Whole Numbers",
+      outcomes: "Count objects", experiences: "Use counters", inquiry: "How many?", resources: "Counters", assessment: "Observation",
+    });
+
+    const plan = await send("/api/pipeline/plan", { schemeId: "scheme-date-test", lessonDate: "2026-02-30" });
+    expect(plan.status).toBe(400);
+    expect(DB.lesson_plans).toHaveLength(0);
+
+    const taught = await send("/api/pipeline/taught", { schemeId: "scheme-date-test", day: "not-a-date" });
+    expect(taught.status).toBe(400);
+    expect(DB.record_of_work).toHaveLength(0);
+  });
+
+  it("prevalidates every HOD review ID and self-review restriction before applying the batch", async () => {
+    const { DB, send } = await teacherDb(["hod"]);
+    DB.record_of_work.push(
+      { id: "record-other", tenant_id: "tenant-a", staff_id: "staff-b", stream: "Grade 1 A" },
+      { id: "record-self", tenant_id: "tenant-a", staff_id: "staff-a", stream: "Grade 1 A" },
+    );
+
+    const selfReviewBatch = await send("/api/pipeline/review", {
+      ids: ["record-other", "record-self"], status: "approved",
+    });
+    expect(selfReviewBatch.status).toBe(403);
+    expect(DB.record_of_work.every((record) => !record.review_status)).toBe(true);
+
+    const missingRecordBatch = await send("/api/pipeline/review", {
+      ids: ["record-other", "not-in-this-school"], status: "approved",
+    });
+    expect(missingRecordBatch.status).toBe(404);
+    expect(DB.record_of_work.every((record) => !record.review_status)).toBe(true);
+
+    const valid = await send("/api/pipeline/review", { ids: ["record-other"], status: "approved" });
+    expect(valid.status).toBe(200);
+    expect(await valid.json()).toMatchObject({ ok: true, updated: 1 });
+    expect(DB.record_of_work.find((record) => record.id === "record-other").review_status).toBe("approved");
   });
 });
