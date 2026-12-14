@@ -116,7 +116,7 @@ export function adjustPace(rows: PaceRow[], taughtIds: Set<string>, calendar: Te
   const exam = new Set(examSlots(calendar).map((e) => `${e.week}:${e.lesson}`));
   const fixedKeys = new Set(fixed.map((r) => `${r.week}:${r.lesson || 1}`));
   const firstPos = pos(moving[0]!);
-  let slots = teachingSlots({ ...calendar, examWeeks: calendar.examWeeks })
+  let slots = teachingSlots(calendar)
     .filter((s) => pos(s) >= firstPos && !fixedKeys.has(`${s.week}:${s.lesson}`) && !exam.has(`${s.week}:${s.lesson}`));
   const need = moving.length + lostLessons;
   let carriedOver = 0;
