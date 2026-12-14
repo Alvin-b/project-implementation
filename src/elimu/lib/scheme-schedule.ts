@@ -2,6 +2,31 @@ export interface LessonSlot { week: number; lesson: number }
 export interface TermCalendar {
   startWeek: number; endWeek: number; firstLesson: number; lastLesson: number;
   lessonsPerWeek: number; breakWeeks: number[];
+  /** CAT / exam weeks: no curriculum lessons; one assessment row is placed in lesson 1. */
+  examWeeks?: ExamWeek[];
+}
+export interface ExamWeek { week: number; label: string }
+
+/** "7: CAT 1, 12: End-term exam" or "7, 12" -> exam weeks; null when unreadable. */
+export function parseExamWeeks(text: string): ExamWeek[] | null {
+  if (!text.trim()) return [];
+  const out = new Map<number, string>();
+  for (const part of text.split(',')) {
+    const match = part.trim().match(/^(\d+)\s*(?::\s*(.+))?$/);
+    if (!match) return null;
+    const week = Number(match[1]);
+    if (week < 1 || week > 40) return null;
+    out.set(week, (match[2] || '').trim().slice(0, 60) || `Assessment (CAT) week`);
+  }
+  return [...out].sort((a, b) => a[0] - b[0]).map(([week, label]) => ({ week, label }));
+}
+
+/** The assessment rows a calendar's exam weeks add to the scheme (inside the teaching window, not on breaks). */
+export function examSlots(calendar: TermCalendar): Array<LessonSlot & { label: string }> {
+  const breaks = new Set(calendar.breakWeeks);
+  return (calendar.examWeeks || [])
+    .filter((e) => e.week >= calendar.startWeek && e.week <= calendar.endWeek && !breaks.has(e.week))
+    .map((e) => ({ week: e.week, lesson: 1, label: e.label }));
 }
 
 export function parseBreakWeeks(text: string): number[] | null {
@@ -24,7 +49,7 @@ export function teachingSlots(calendar: TermCalendar, occupied: LessonSlot[] = [
       firstLesson < 1 || firstLesson > lessonsPerWeek || lastLesson < 1 || lastLesson > lessonsPerWeek ||
       (startWeek === endWeek && firstLesson > lastLesson)) return [];
   const used = new Set(occupied.map((s) => `${s.week}:${s.lesson}`));
-  const breaks = new Set(breakWeeks);
+  const breaks = new Set([...breakWeeks, ...(calendar.examWeeks || []).map((e) => e.week)]);
   const slots: LessonSlot[] = [];
   for (let week = startWeek; week <= endWeek; week++) {
     if (breaks.has(week)) continue;
@@ -72,4 +97,74 @@ export function orderCurriculum<T extends OrderedDesign>(designs: T[], subjectId
     const br = b.pageStart ?? numberPrefix(b.subStrand) ?? Infinity;
     return ar === br ? 0 : ar - br;
   });
+}
+
+export interface PaceRow { id: string; week: number; lesson: number; strand?: string; subStrand?: string }
+export interface PaceResult { moves: Array<{ id: string; week: number; lesson: number }>; carriedOver: number }
+/**
+ * "We lost time": every lesson not yet taught, from the given week onward, moves forward by
+ * `lostLessons` teaching slots, in order. Taught lessons never move. Lessons pushed past the
+ * end of the term are carried over into the weeks after it (flagged by `carriedOver`).
+ */
+export function adjustPace(rows: PaceRow[], taughtIds: Set<string>, calendar: TermCalendar, lostLessons: number, fromWeek: number): PaceResult | null {
+  if (!Number.isInteger(lostLessons) || lostLessons < 1 || lostLessons > 200) return null;
+  const pos = (r: { week: number; lesson: number }) => r.week * 100 + (r.lesson || 1);
+  const sorted = [...rows].sort((a, b) => pos(a) - pos(b));
+  const fixed = sorted.filter((r) => taughtIds.has(r.id) || r.week < fromWeek);
+  const moving = sorted.filter((r) => !taughtIds.has(r.id) && r.week >= fromWeek);
+  if (!moving.length) return { moves: [], carriedOver: 0 };
+  const exam = new Set(examSlots(calendar).map((e) => `${e.week}:${e.lesson}`));
+  const fixedKeys = new Set(fixed.map((r) => `${r.week}:${r.lesson || 1}`));
+  const firstPos = pos(moving[0]!);
+  let slots = teachingSlots({ ...calendar, examWeeks: calendar.examWeeks })
+    .filter((s) => pos(s) >= firstPos && !fixedKeys.has(`${s.week}:${s.lesson}`) && !exam.has(`${s.week}:${s.lesson}`));
+  const need = moving.length + lostLessons;
+  let carriedOver = 0;
+  // Carry-over weeks after the term end, so no lesson is ever dropped.
+  for (let week = calendar.endWeek + 1; slots.length < need && week <= 60; week++) {
+    for (let lesson = 1; lesson <= calendar.lessonsPerWeek && slots.length < need; lesson++) slots.push({ week, lesson });
+  }
+  const moves = moving.map((r, i) => {
+    const slot = slots[i + lostLessons]!;
+    if (slot.week > calendar.endWeek) carriedOver++;
+    return { id: r.id, week: slot.week, lesson: slot.lesson };
+  });
+  return { moves, carriedOver };
+}
+
+export interface AssessmentSource { strand: string; subStrand: string; outcomes?: string; inquiry?: string; assessment?: string }
+export interface GeneratedAssessment {
+  strand: string; subStrand: string;
+  questions: string[];
+  rubric: { level: 'EE' | 'ME' | 'AE' | 'BE'; descriptor: string }[];
+  methods: string;
+}
+const bullets = (t?: string) => String(t || '').split(/\n|•/).map((l) => l.replace(/^[-*\s]+/, '').trim())
+  .filter((l) => l && !/^by the end of the|^the learner is guided/i.test(l)).map((l) => l.replace(/[.;]+$/, ''));
+/** Formative assessment built only from sub-strands that have been taught (deduplicated, curriculum order kept). */
+export function buildAssessment(taught: AssessmentSource[]): GeneratedAssessment[] {
+  const seen = new Map<string, GeneratedAssessment>();
+  for (const row of taught) {
+    const key = `${row.strand}::${row.subStrand}`.toLowerCase();
+    if (seen.has(key) || /^assessment$/i.test(row.strand)) continue;
+    const outcomes = bullets(row.outcomes).map((o) => o.replace(/^[a-z]\)\s*/i, ''));
+    const inquiry = bullets(row.inquiry);
+    const skill = (outcomes[0] || `demonstrate understanding of ${row.subStrand}`).replace(/^(to )/i, '');
+    const lower = skill.charAt(0).toLowerCase() + skill.slice(1);
+    seen.set(key, {
+      strand: row.strand, subStrand: row.subStrand,
+      questions: [
+        ...inquiry.map((q) => (q.endsWith('?') ? q : `${q}?`)),
+        ...outcomes.slice(0, 4).map((o) => `Show how you can ${o.charAt(0).toLowerCase() + o.slice(1)}.`),
+      ].slice(0, 6),
+      rubric: [
+        { level: 'EE', descriptor: `Consistently and independently ${lower}, and applies it in new situations.` },
+        { level: 'ME', descriptor: `Correctly ${lower} with minimal support.` },
+        { level: 'AE', descriptor: `Partially ${lower}; needs some guidance.` },
+        { level: 'BE', descriptor: `Is not yet able to ${lower} even with support.` },
+      ],
+      methods: row.assessment?.trim() || 'Oral questions, observation, written exercise',
+    });
+  }
+  return [...seen.values()];
 }

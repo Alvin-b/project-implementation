@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { z } from "zod";
-import { fitLessonCounts, orderCurriculum, teachingSlots } from "../../elimu/lib/scheme-schedule";
+import { examSlots, fitLessonCounts, orderCurriculum, teachingSlots } from "../../elimu/lib/scheme-schedule";
 
 const PUBLIC_PREFIX = "/api/public/v1/";
 const KEY_PATH = "/api/integrations/keys";
@@ -14,6 +14,7 @@ const calendarSchema = z.object({
   lastLesson: z.number().int().min(1).max(20).default(5),
   lessonsPerWeek: z.number().int().min(1).max(20).default(5),
   breakWeeks: z.array(z.number().int().min(1).max(40)).max(40).default([]),
+  examWeeks: z.array(z.object({ week: z.number().int().min(1).max(40), label: z.string().trim().min(1).max(60) })).max(10).default([]),
 }).superRefine((value, ctx) => {
   if (value.endWeek < value.startWeek) ctx.addIssue({ code: "custom", message: "endWeek must not be before startWeek" });
   if (value.firstLesson > value.lessonsPerWeek || value.lastLesson > value.lessonsPerWeek) {
@@ -36,7 +37,21 @@ const generateSchema = z.object({
   calendar: calendarSchema.default({ startWeek: 1, endWeek: 13, firstLesson: 1, lastLesson: 5, lessonsPerWeek: 5, breakWeeks: [] }),
   fitToTerm: z.boolean().default(true),
   save: z.boolean().default(false),
+  /** Mid-term start: skip selections that come before this sub-strand. */
+  startFromSubStrand: z.string().trim().max(140).optional(),
 });
+const applyStartFrom = (selections, subStrand) => {
+  if (!subStrand) return selections;
+  const i = selections.findIndex((s) => s.subStrand.trim().toLowerCase() === subStrand.toLowerCase());
+  return i < 0 ? selections : selections.slice(i);
+};
+const examRowsFor = (calendar, occupied) => {
+  const used = new Set(occupied.map((s) => `${s.week}:${s.lesson}`));
+  return examSlots(calendar).filter((e) => !used.has(`${e.week}:${e.lesson}`)).map((e) => ({
+    week: e.week, lesson: e.lesson, strand: "Assessment", subStrand: e.label,
+    outcomes: "", experiences: "", inquiry: "", resources: "", assessment: e.label, remarks: "No new content — assessment week",
+  }));
+};
 const curriculumQuerySchema = z.object({ grade: gradeText, subject: subjectId });
 const schemeQuerySchema = z.object({ stream: text(80), subjectId, term: text(40) });
 const keySchema = z.object({ name: text(60).default("Mobile app") });
@@ -279,7 +294,7 @@ export async function handleTeacherSchemeGenerate(body, env, access, user, h) {
   if (!designs.length) return h.err(404, "NO_CURRICULUM", "No curriculum content is available for this grade and learning area");
   const byKey = new Map(designs.map((design) => [designKey(design), design]));
   const unmatched = [];
-  const selected = input.selections.flatMap((selection) => {
+  const selected = applyStartFrom(input.selections, input.startFromSubStrand).flatMap((selection) => {
     const design = byKey.get(designKey(selection));
     if (!design) { unmatched.push({ strand: selection.strand, subStrand: selection.subStrand }); return []; }
     return [{ design, requestedLessons: selection.lessons || null }];
@@ -338,6 +353,8 @@ export async function handleTeacherSchemeGenerate(body, env, access, user, h) {
   const rows = additions.flatMap((item, index) => freeSlots.slice(cursor, cursor += counts[index]).map((slot) => ({
     ...slot, ...item.data,
   })));
+  rows.push(...examRowsFor(input.calendar, (existing.results || []).map((r) => ({ week: Number(r.week), lesson: Number(r.lesson) || 1 }))));
+  rows.sort((a, b) => a.week - b.week || a.lesson - b.lesson);
   const response = await h.saveSchemeBulk(env, access, user, {
     stream: input.stream, subjectId: input.subjectId, term: input.term,
     rows, repairRows: repairs, calendar: input.calendar,

@@ -1,8 +1,9 @@
 // @ts-nocheck
 import { handleCbc, handleParentPublic } from "./cbc.server.js";
 import { handlePipeline } from "./pipeline.server.js";
+import { handlePace } from "./pace.server.js";
 import { handleIntegrationKeys, handleMobilePublic, handleTeacherSchemeGenerate } from "./mobile.server.js";
-import { orderCurriculum, teachingSlots } from "../../elimu/lib/scheme-schedule";
+import { examSlots, orderCurriculum, teachingSlots } from "../../elimu/lib/scheme-schedule";
 /* Ported ElimuTrack API (originally a Cloudflare Worker over D1). env.DB is the Postgres shim in d1.server.ts. */
 // Rubric library rows were imported into the database once; the 770 KB seed is not shipped.
 var RUBRIC_SEED = [];
@@ -150,6 +151,8 @@ var SERVICE_BY_PATH = {
   "/api/schemes": "schemes",
   "/api/schemes/bulk": "schemes",
   "/api/schemes/generate": "schemes",
+  "/api/schemes/adjust-pace": "schemes",
+  "/api/schemes/assessment": "schemes",
   "/api/timetable": "timetable",
   "/api/timetable/entry": "timetable",
   "/api/timetable/periods": "timetable",
@@ -2380,7 +2383,10 @@ async function saveSchemeBulk(env, access, user, body) {
     if (!Array.isArray(calendar.breakWeeks) || calendar.breakWeeks.some((w) => !Number.isInteger(w) || w < 1 || w > 40)) {
       return err(400, "VALIDATION", "Invalid break weeks");
     }
-    const allowed = new Set(teachingSlots(calendar).map((s) => `${s.week}:${s.lesson}`));
+    if (calendar.examWeeks !== undefined && (!Array.isArray(calendar.examWeeks) || calendar.examWeeks.some((e) => !Number.isInteger(e?.week) || e.week < 1 || e.week > 40))) {
+      return err(400, "VALIDATION", "Invalid exam weeks");
+    }
+    const allowed = new Set([...teachingSlots(calendar), ...examSlots(calendar)].map((s) => `${s.week}:${s.lesson}`));
     if (!allowed.size || generated.some((r) => !allowed.has(`${r.week}:${r.lesson}`))) {
       return err(400, "TERM_OVERFLOW", "All generated lessons must fit inside the teaching window and outside breaks");
     }
@@ -4182,6 +4188,10 @@ export async function handleApi(request, env, user) {
   {
     const pipeRes = await handlePipeline(path, method, body, q, env, access, author, { json2, err, uuid });
     if (pipeRes) return pipeRes;
+  }
+  {
+    const paceRes = await handlePace(path, method, body, q, env, access, { json2, err });
+    if (paceRes) return paceRes;
   }
   if (path === "/api/lesson-plans/sync" && method === "POST") return syncLessonPlans(env, access, author, body.items);
   if (path === "/api/records-of-work/sync" && method === "POST") return syncRecordsOfWork(env, access, author, body.items);
